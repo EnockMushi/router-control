@@ -326,7 +326,7 @@ public class MainActivity extends Activity {
             rows.add(name + "  (" + status + ")" + extra + "\n" + (ip.isEmpty()?"No IP":ip) + (mac.isEmpty()?"":"  |  " + mac));
         }
         if (rows.isEmpty()) rows.add("No devices found.\nGo to Settings, set router IP/user/pass, then tap Refresh.");
-        listView.setAdapter(new ArrayAdapter<String>(this, android.R.layout.simple_list_item_1, rows));
+        listView.setAdapter(new ArrayAdapter<String>(this, R.layout.item_device, R.id.item_text, rows));
         updateWidget();
     }
 
@@ -336,7 +336,7 @@ public class MainActivity extends Activity {
             rows.add(val(t,"action","") + "  -  " + val(t,"status","") + "\n" + val(t,"device_name", val(t,"device_id","")) + "  @ " + val(t,"run_at",""));
         }
         if (rows.isEmpty()) rows.add("No timers.\nTap a device to schedule a block/unblock timer.");
-        listView.setAdapter(new ArrayAdapter<String>(this, android.R.layout.simple_list_item_1, rows));
+        listView.setAdapter(new ArrayAdapter<String>(this, R.layout.item_device, R.id.item_text, rows));
     }
 
     private void loadTimers() { timers = db.listTimers(); }
@@ -409,7 +409,9 @@ public class MainActivity extends Activity {
         final EditText minutes = new EditText(this);
         minutes.setInputType(InputType.TYPE_CLASS_NUMBER);
         minutes.setHint("Minutes (e.g. 30)");
+        minutes.setTextColor(0xFF152225); minutes.setHintTextColor(0xFF7A8A8D);
         final EditText reason = new EditText(this); reason.setHint("Reason (optional)");
+        reason.setTextColor(0xFF152225); reason.setHintTextColor(0xFF7A8A8D);
         LinearLayout box = new LinearLayout(this); box.setOrientation(LinearLayout.VERTICAL); int p=(int)(16*getResources().getDisplayMetrics().density);
         box.setPadding(p,p,p,0); box.addView(minutes); box.addView(reason);
         new AlertDialog.Builder(this).setTitle("Block timer for " + val(device,"name","device"))
@@ -451,7 +453,7 @@ public class MainActivity extends Activity {
     }
 
     private void showRenameDialog(final Map<String,String> device) {
-        final EditText inp = new EditText(this); inp.setText(val(device,"name",""));
+        final EditText inp = new EditText(this); inp.setText(val(device,"name","")); inp.setTextColor(0xFF152225); inp.setHintTextColor(0xFF7A8A8D);
         new AlertDialog.Builder(this).setTitle("Rename device").setView(inp)
             .setPositiveButton("Save", (d,w) -> {
                 String name = inp.getText().toString().trim(); if(name.isEmpty()) return;
