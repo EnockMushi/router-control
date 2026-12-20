@@ -1,0 +1,10 @@
+﻿/config.php
+/app/build/
+/.gradle/
+/.idea/
+/local.properties
+*.iml
+.DS_Store
+Thumbs.db
+*.keystore
+/.vscode/

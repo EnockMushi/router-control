@@ -1,0 +1,40 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:background="#F3F6F5">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="18dp"
+        android:background="#1A7A66">
+        <TextView android:id="@+id/title" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Router Control" android:textColor="#FFFFFF" android:textStyle="bold" android:textSize="24sp"/>
+        <TextView android:id="@+id/subtitle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Standalone device control" android:textColor="#D7EEE8" android:textSize="13sp" android:paddingTop="4dp"/>
+    </LinearLayout>
+
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:padding="10dp">
+        <Button android:id="@+id/btnDevices" android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1" android:text="Devices"/>
+        <Button android:id="@+id/btnTimers" android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1" android:text="Timers"/>
+        <Button android:id="@+id/btnSettings" android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1" android:text="Settings"/>
+    </LinearLayout>
+
+    <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
+        <ListView android:id="@+id/listView" android:layout_width="match_parent" android:layout_height="match_parent" android:divider="#E3E8E7" android:dividerHeight="1dp"/>
+        <ScrollView android:id="@+id/settingsView" android:layout_width="match_parent" android:layout_height="match_parent" android:visibility="gone">
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="16dp">
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Router URL" android:textStyle="bold"/>
+                <EditText android:id="@+id/inpRouterUrl" android:layout_width="match_parent" android:layout_height="wrap_content" android:hint="http://192.168.1.1"/>
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Username" android:textStyle="bold" android:paddingTop="8dp"/>
+                <EditText android:id="@+id/inpUser" android:layout_width="match_parent" android:layout_height="wrap_content" android:hint="admin"/>
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Password" android:textStyle="bold" android:paddingTop="8dp"/>
+                <EditText android:id="@+id/inpPass" android:layout_width="match_parent" android:layout_height="wrap_content" android:inputType="textPassword"/>
+                <Button android:id="@+id/btnSaveSettings" android:layout_width="match_parent" android:layout_height="44dp" android:text="Save settings" android:layout_marginTop="12dp"/>
+                <Button android:id="@+id/btnRefresh" android:layout_width="match_parent" android:layout_height="44dp" android:text="Refresh devices from router" android:layout_marginTop="8dp"/>
+                <TextView android:id="@+id/settingsStatus" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="" android:paddingTop="10dp" android:textColor="#5F7075"/>
+            </LinearLayout>
+        </ScrollView>
+    </FrameLayout>
+</LinearLayout>

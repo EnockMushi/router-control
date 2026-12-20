@@ -1,0 +1,139 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <!-- App title -->
+    <string name="app_name">Router Control</string>
+
+    <!-- Device filter options -->
+    <string-array name="device_filter_options">
+        <item>All</item>
+        <item>Online</item>
+        <item>Offline</item>
+        <item>Blocked</item>
+        <item>Active</item>
+    </string-array>
+
+    <!-- Mode options -->
+    <string-array name="mode_options">
+        <item>Local network</item>
+        <item>Demo mode</item>
+        <item>MikroTik RouterOS</item>
+        <item>Tozed router</item>
+    </string-array>
+
+    <!-- Tab titles -->
+    <string name="tab_devices">Devices</string>
+    <string name="tab_timers">Timers</string>
+    <string name="tab_activity">Activity</string>
+    <string name="tab_router">Router</string>
+    <string name="tab_settings">Settings</string>
+
+    <!-- Device tab -->
+    <string name="device_block">Block</string>
+    <string name="device_unblock">Unblock</string>
+    <string name="device_timer">Timer</string>
+    <string name="device_rename">Rename</string>
+    <string name="device_delete">Delete</string>
+    <string name="select_all">Select all</string>
+
+    <!-- Timer tab -->
+    <string name="new_timer">New timer</string>
+    <string name="cancel_timer">Cancel</string>
+    <string name="delete_timer">Delete</string>
+    <string name="select_all_timers">Select all</string>
+
+    <!-- Activity tab -->
+    <string name="refresh_logs">Refresh log</string>
+
+    <!-- Router tab -->
+    <string name="refresh_router_info">Refresh info</string>
+    <string name="reboot_router">Reboot router</string>
+
+    <!-- Settings -->
+    <string name="cfg_site_name">Network name (display)</string>
+    <string name="cfg_mode">Mode</string>
+    <string name="cfg_router_url">Router URL</string>
+    <string name="cfg_username">Username</string>
+    <string name="cfg_password">Password</string>
+    <string name="cfg_allow_self_block">Allow blocking this PC (not recommended)</string>
+    <string name="save_settings">Save settings</string>
+    <string name="test_router_connection">Test router connection</string>
+    <string name="scan_network">Re-scan network</string>
+
+    <!-- Modal dialogs -->
+    <string name="block_device">Block device</string>
+    <string name="until_i_unblock">Until I unblock</string>
+    <string name="for_a_set_time">For a set time</string>
+    <string name="block_until_i_unblock">Block now and keep blocked until you manually allow it again.</string>
+    <string name="block_now_then_unblock">Block now, then automatically unblock after a duration.</string>
+    <string name="duration_minutes">Duration (minutes)</string>
+    <string name="block_reason">Reason (optional)</string>
+    <string name="block_device_confirm">Block device</string>
+    <string name="block_cancel">Cancel</string>
+
+    <!-- Timer modal -->
+    <string name="schedule_timer">Schedule timer</string>
+    <string name="device">Device</string>
+    <string name="timer_action_block">Block internet access</string>
+    <string name="timer_action_unblock">Unblock (restore access)</string>
+    <string name="timer_action_allow_for">Allow for a duration (then block)</string>
+    <string name="timer_action_window">Allow only during a time window</string>
+    <string name="timer_when">When</string>
+    <string name="timer_in">After a duration</string>
+    <string name="timer_at">At a specific time</string>
+    <string name="timer_minutes_from_now">Minutes from now</string>
+    <string name="timer_specific_time">Specific time</string>
+    <string name="timer_allow_from">Allow from</string>
+    <string name="timer_block_again_at">Block again at</string>
+    <string name="timer_window_hint">This creates two timers: unblock at the start time, then block at the end time.</string>
+    <string name="timer_reason">Reason (optional)</string>
+    <string name="schedule">Schedule timer</string>
+    <string name="timer_cancel">Cancel</string>
+
+    <!-- Confirmation dialogs -->
+    <string name="confirm_delete_device">Delete this device?</string>
+    <string name="confirm_delete_devices">Delete selected device(s)?</string>
+    <string name="confirm_delete_timers">Delete selected timer(s)?</string>
+    <string name="confirm_reboot_router">Reboot the router now?</string>
+    <string name="confirm_rename_device">Rename device?</string>
+
+    <!-- Toast messages -->
+    <string name="toast_blocked">Blocked %1$s</string>
+    <string name="toast_unblocked">Unblocked %1$s</string>
+    <string name="toast_device_deleted">Deleted %1$s</string>
+    <string name="toast_timer_scheduled">Timer scheduled</string>
+    <string name="toast_timer_cancelled">Timer cancelled</string>
+    <string name="toast_settings_saved">Settings saved</string>
+    <string name="toast_network_scanned">Network scan complete: %1$d device(s) found</string>
+    <string name="toast_error">Error</string>
+    <string name="toast_success">Success</string>
+
+    <!-- Empty states -->
+    <string name="nothing_to_show">Nothing to show</string>
+    <string name="no_devices_found">No devices found. In Local network mode, click Refresh to read real devices from your network.</string>
+    <string name="no_timers_scheduled">No timers scheduled</string>
+    <string name="create_timer">Create a timer to automatically block or unblock a device at a specific time.</string>
+    <string name="no_activity_yet">No activity yet</string>
+    <string name="actions_like_blocking">Actions like blocking a device or running a timer will appear here.</string>
+
+    <!-- Network facts labels -->
+    <string name="gateway">Gateway</string>
+    <string name="this_pc">This PC</string>
+    <string name="subnet">Subnet</string>
+    <string name="arp_devices">ARP devices</string>
+
+    <!-- Router info -->
+    <string name="router_model">Model</string>
+    <string name="router_firmware">Firmware</string>
+    <string name="router_lan_ip">LAN IP</string>
+    <string name="router_wan_ip">WAN IP</string>
+    <string name="router_network">Network</string>
+    <string name="router_signal">Signal</string>
+    <string name="router_sim">SIM / IMEI</string>
+    <string name="router_uptime">Uptime</string>
+    <string name="router_wifi">Wi-Fi</string>
+
+    <!-- Menu -->
+    <string name="action_settings">Settings</string>
+
+</resources>

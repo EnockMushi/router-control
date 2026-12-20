@@ -1,0 +1,580 @@
+package com.routercontrol;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.content.ContentValues;
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.text.InputType;
+import android.view.View;
+import android.widget.ArrayAdapter;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.ListView;
+import android.widget.ScrollView;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import com.routercontrol.data.AppDb;
+import com.routercontrol.data.RouterClient;
+
+import java.text.DateFormat;
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.TimeZone;
+import java.util.UUID;
+
+public class MainActivity extends Activity {
+
+    private static final String CHANNEL_ID = "routercontrol_alerts";
+    private AppDb db;
+    private RouterClient router;
+    private ListView listView;
+    private ScrollView settingsView;
+    private TextView subtitle;
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private List<Map<String,String>> devices = new ArrayList<Map<String,String>>();
+    private List<Map<String,String>> timers = new ArrayList<Map<String,String>>();
+    private Set<String> knownIds = new HashSet<String>();
+    private boolean primed = false;
+    private String currentTab = "devices";
+    private final Runnable poller = new Runnable() {
+        @Override public void run() {
+            refreshDevicesSilently();
+            runDueTimers();
+            handler.postDelayed(this, 15000);
+        }
+    };
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        setContentView(R.layout.activity_main);
+        db = new AppDb(this);
+        router = new RouterClient(this, db);
+        ensureDefaults();
+        createNotificationChannel();
+        requestNotificationPermission();
+
+        listView = findViewById(R.id.listView);
+        settingsView = findViewById(R.id.settingsView);
+        Button btnDevices = findViewById(R.id.btnDevices);
+        Button btnTimers = findViewById(R.id.btnTimers);
+        Button btnSettings = findViewById(R.id.btnSettings);
+        subtitle = findViewById(R.id.subtitle);
+
+        btnDevices.setOnClickListener(v -> showTab("devices"));
+        btnTimers.setOnClickListener(v -> showTab("timers"));
+        btnSettings.setOnClickListener(v -> showTab("settings"));
+
+        findViewById(R.id.btnSaveSettings).setOnClickListener(v -> saveSettings());
+        findViewById(R.id.btnRefresh).setOnClickListener(v -> refreshDevices(true));
+
+        listView.setOnItemClickListener((parent, view, position, id) -> {
+            if ("devices".equals(currentTab)) {
+                if (position >= 0 && position < devices.size()) showDeviceActions(devices.get(position));
+            } else if ("timers".equals(currentTab)) {
+                if (position >= 0 && position < timers.size()) showTimerActions(timers.get(position));
+            }
+        });
+
+        loadSettingsIntoForm();
+        showTab("devices");
+        refreshDevices(false);
+        handler.postDelayed(poller, 15000);
+    }
+
+    @Override protected void onDestroy() { super.onDestroy(); handler.removeCallbacks(poller); }
+
+    private void ensureDefaults() {
+        Map<String,String> s = db.getAllSettings();
+        if (s.get("mode") == null) db.setSetting("mode","tozed");
+        if (s.get("routerUrl") == null) db.setSetting("routerUrl","http://192.168.1.1");
+        if (s.get("username") == null) db.setSetting("username","admin");
+        if (s.get("siteName") == null) db.setSetting("siteName","My Network");
+    }
+
+    private void showTab(String tab) {
+        currentTab = tab;
+        settingsView.setVisibility("settings".equals(tab) ? View.VISIBLE : View.GONE);
+        listView.setVisibility("settings".equals(tab) ? View.GONE : View.VISIBLE);
+        if ("devices".equals(tab)) { loadDevicesFromDb(); renderDevices(); subtitle.setText("Connected devices on your network"); }
+        else if ("timers".equals(tab)) { loadTimers(); renderTimers(); subtitle.setText("Scheduled block / unblock timers"); }
+        else { subtitle.setText("Router connection & app settings"); }
+    }
+
+    private void loadSettingsIntoForm() {
+        Map<String,String> s = db.getAllSettings();
+        ((EditText)findViewById(R.id.inpRouterUrl)).setText(val(s,"routerUrl","http://192.168.1.1"));
+        ((EditText)findViewById(R.id.inpUser)).setText(val(s,"username","admin"));
+        ((EditText)findViewById(R.id.inpPass)).setText(val(s,"password",""));
+    }
+
+    private void saveSettings() {
+        String url = ((EditText)findViewById(R.id.inpRouterUrl)).getText().toString().trim();
+        String user = ((EditText)findViewById(R.id.inpUser)).getText().toString().trim();
+        String pass = ((EditText)findViewById(R.id.inpPass)).getText().toString();
+        if (url.isEmpty()) url = "http://192.168.1.1";
+        db.setSetting("routerUrl", url);
+        db.setSetting("username", user);
+        db.setSetting("password", pass);
+        db.setSetting("mode","tozed");
+        router.reload();
+        ((TextView)findViewById(R.id.settingsStatus)).setText("Saved. Tap 'Refresh devices from router'.");
+        toast("Settings saved");
+    }
+
+    private void refreshDevices(final boolean showToast) {
+        ((TextView)findViewById(R.id.settingsStatus)).setText("Refreshing...");
+        new Thread(() -> {
+            try {
+                final List<Map<String,String>> fresh = router.fetchDevices();
+                runOnUiThread(() -> {
+                    mergeAndStore(fresh);
+                    loadDevicesFromDb();
+                    renderDevices();
+                    ((TextView)findViewById(R.id.settingsStatus)).setText("Refreshed " + devices.size() + " devices.");
+                    if (showToast) toast("Devices refreshed");
+                });
+            } catch (final Exception e) {
+                runOnUiThread(() -> {
+                    ((TextView)findViewById(R.id.settingsStatus)).setText("Error: " + e.getMessage());
+                    if (showToast) toast("Refresh failed: " + e.getMessage());
+                    loadDevicesFromDb(); renderDevices();
+                });
+            }
+        }).start();
+    }
+
+    private void refreshDevicesSilently() {
+        new Thread(() -> {
+            try {
+                final List<Map<String,String>> fresh = router.fetchDevices();
+                runOnUiThread(() -> { mergeAndStore(fresh); loadDevicesFromDb(); if("devices".equals(currentTab)) renderDevices(); updateWidget(); });
+            } catch (Exception ignored) {}
+        }).start();
+    }
+
+    private void mergeAndStore(List<Map<String,String>> fresh) {
+        Map<String, Map<String,String>> grouped = new HashMap<String, Map<String,String>>();
+        List<String> order = new ArrayList<String>();
+        for (Map<String,String> d : fresh) {
+            String mac = RouterClient.normMac(val(d,"mac",""));
+            String hostname = val(d,"hostname","").toLowerCase(Locale.US);
+            String name = val(d,"name","").toLowerCase(Locale.US);
+            String ip = val(d,"ip","");
+            boolean isRouter = ip.equals(getGatewayIp()) || name.contains("router") || hostname.contains("router");
+            String key = !mac.isEmpty() ? "mac:"+mac : (!hostname.isEmpty() && !"*".equals(hostname) ? "host:"+hostname : "ip:"+ip);
+            String hostKey = (!hostname.isEmpty() && !"*".equals(hostname) && !isIp(hostname)) ? "host:"+hostname : "";
+            String found = null;
+            if (grouped.containsKey(key)) found = key;
+            if (found == null && !hostKey.isEmpty() && grouped.containsKey(hostKey)) found = hostKey;
+            if (found == null && isRouter) {
+                for (String k : order) { Map<String,String> g=grouped.get(k); if (g!=null && "1".equals(g.get("isRouter"))) { found=k; break; } }
+            }
+            if (found == null) { found = key; grouped.put(found, new HashMap<String,String>(d)); grouped.get(found).put("macs", mac); grouped.get(found).put("ids", val(d,"id","")); grouped.get(found).put("isRouter", isRouter?"1":"0"); order.add(found); }
+            else {
+                Map<String,String> g = grouped.get(found);
+                if (!mac.isEmpty()) {
+                    String macs = val(g,"macs",""); if (!containsToken(macs, mac)) g.put("macs", macs.isEmpty()?mac:macs+","+mac);
+                    if (val(g,"mac","").isEmpty()) g.put("mac", mac);
+                }
+                String ids = val(g,"ids",""); String idv=val(d,"id",""); if(!idv.isEmpty() && !containsToken(ids,idv)) g.put("ids", ids.isEmpty()?idv:ids+","+idv);
+                if ("1".equals(d.get("online"))) g.put("online","1");
+                if ("1".equals(d.get("blocked"))) g.put("blocked","1");
+                if (val(g,"ip","").isEmpty() && !ip.isEmpty()) g.put("ip", ip);
+                if ((val(g,"name","").isEmpty() || isIp(val(g,"name","")) || val(g,"name","").equals(val(g,"id",""))) && !val(d,"name","").isEmpty() && !isIp(val(d,"name",""))) g.put("name", d.get("name"));
+                if (val(g,"hostname","").isEmpty() && !hostname.isEmpty() && !"*".equals(hostname)) g.put("hostname", hostname);
+                if (isRouter) g.put("isRouter","1");
+                g.put("id", pickBetterId(g, d));
+            }
+        }
+
+        List<Map<String,String>> newOnes = new ArrayList<Map<String,String>>();
+        Set<String> seen = new HashSet<String>();
+        String now = RouterClient.nowSql();
+        for (String k : order) {
+            Map<String,String> g = grouped.get(k);
+            if (g == null) continue;
+            String id = val(g,"id", k);
+            seen.add(id);
+            String ids = val(g,"ids", id);
+            for (String part : ids.split(",")) { if (!part.trim().isEmpty()) seen.add(part.trim()); }
+
+            ContentValues cv = new ContentValues();
+            cv.put("id", id);
+            cv.put("name", val(g,"name", val(g,"ip", id)));
+            cv.put("hostname", val(g,"hostname",""));
+            cv.put("mac", val(g,"mac",""));
+            cv.put("ip", val(g,"ip",""));
+            cv.put("type", val(g,"type","device"));
+            cv.put("online", "1".equals(g.get("online"))?1:0);
+            Map<String,String> existing = db.getDevice(id);
+            int blocked = "1".equals(g.get("blocked")) ? 1 : (existing!=null && "1".equals(existing.get("blocked")) ? 1 : 0);
+            if (g.containsKey("blocked")) blocked = "1".equals(g.get("blocked")) ? 1 : 0;
+            cv.put("blocked", blocked);
+            cv.put("blocked_reason", existing!=null?existing.get("blocked_reason"):"");
+            cv.put("blocked_at", existing!=null?existing.get("blocked_at"):"");
+            cv.put("first_seen", existing!=null?val(existing,"first_seen",now):now);
+            cv.put("last_seen", now);
+            try {
+                org.json.JSONObject raw = new org.json.JSONObject();
+                raw.put("macs", val(g,"macs", val(g,"mac","")));
+                raw.put("ids", val(g,"ids", id));
+                raw.put("isRouter", "1".equals(g.get("isRouter")));
+                cv.put("raw_json", raw.toString());
+            } catch (Exception ignored) {}
+            db.upsertDevice(cv);
+
+            if (primed && existing == null && !"1".equals(g.get("isRouter"))) newOnes.add(g);
+        }
+
+        List<Map<String,String>> all = db.listDevices();
+        for (Map<String,String> row : all) {
+            String id = val(row,"id","");
+            if (id.isEmpty()) continue;
+            boolean wasSeen = seen.contains(id);
+            if (!wasSeen) {
+                ContentValues cv = deviceCv(row);
+                cv.put("online", 0);
+                db.upsertDevice(cv);
+            }
+        }
+
+        if (!primed) {
+            for (Map<String,String> g : grouped.values()) {
+                String ids = val(g,"ids", val(g,"id",""));
+                for (String part : ids.split(",")) { if(!part.trim().isEmpty()) knownIds.add(part.trim()); }
+                knownIds.add(val(g,"id",""));
+            }
+            primed = true;
+        } else {
+            for (Map<String,String> n : newOnes) {
+                String idv = val(n,"id","");
+                if (idv.isEmpty() || knownIds.contains(idv)) continue;
+                knownIds.add(idv);
+            }
+            if (!newOnes.isEmpty()) notifyNewDevices(newOnes);
+        }
+        knownIds.addAll(seen);
+        updateWidget();
+    }
+
+    private String pickBetterId(Map<String,String> g, Map<String,String> d){
+        String cur = val(g,"id","");
+        String dId = val(d,"id",""); String dIp = val(d,"ip",""); String gIp = val(g,"ip","");
+        if ((cur.isEmpty() || isIp(cur)) && !dId.isEmpty()) return dId;
+        if (gIp.isEmpty() && !dIp.isEmpty()) return dId;
+        return cur;
+    }
+
+    private void loadDevicesFromDb() {
+        List<Map<String,String>> all = db.listDevices();
+        List<Map<String,String>> filtered = new ArrayList<Map<String,String>>();
+        for (Map<String,String> d : all) {
+            if (isRouterDevice(d)) continue;
+            filtered.add(d);
+        }
+        devices = filtered;
+    }
+
+    private boolean isRouterDevice(Map<String,String> d) {
+        String ip = val(d,"ip","");
+        String name = val(d,"name","").toLowerCase(Locale.US);
+        String host = val(d,"hostname","").toLowerCase(Locale.US);
+        String gw = getGatewayIp();
+        if (!ip.isEmpty() && ip.equals(gw)) return true;
+        if (name.contains("router") || host.contains("router.gateway")) return true;
+        try {
+            String raw = val(d,"raw_json",""); if(!raw.isEmpty()){ org.json.JSONObject o=new org.json.JSONObject(raw); if(o.optBoolean("isRouter", false)) return true; }
+        } catch(Exception ignored){}
+        return false;
+    }
+
+    private String getGatewayIp() {
+        try {
+            String u = db.getSetting("routerUrl","http://192.168.1.1");
+            java.net.URI uri = new java.net.URI(u);
+            String h = uri.getHost();
+            if (h!=null && !h.isEmpty()) return h;
+        } catch(Exception ignored){}
+        return "192.168.1.1";
+    }
+
+    private void renderDevices() {
+        List<String> rows = new ArrayList<String>();
+        for (Map<String,String> d : devices) {
+            String name = val(d,"name", val(d,"ip", val(d,"id","Device")));
+            String ip = val(d,"ip","");
+            String mac = val(d,"mac","");
+            String status = "1".equals(d.get("blocked")) ? "BLOCKED" : ("1".equals(d.get("online")) ? "Online (Allowed)" : "Offline");
+            String macs = getMacsForDevice(d);
+            String extra = macs.contains(",") ? "  [multi-MAC]" : "";
+            rows.add(name + "  (" + status + ")" + extra + "\n" + (ip.isEmpty()?"No IP":ip) + (mac.isEmpty()?"":"  |  " + mac));
+        }
+        if (rows.isEmpty()) rows.add("No devices found.\nGo to Settings, set router IP/user/pass, then tap Refresh.");
+        listView.setAdapter(new ArrayAdapter<String>(this, android.R.layout.simple_list_item_1, rows));
+        updateWidget();
+    }
+
+    private void renderTimers() {
+        List<String> rows = new ArrayList<String>();
+        for (Map<String,String> t : timers) {
+            rows.add(val(t,"action","") + "  -  " + val(t,"status","") + "\n" + val(t,"device_name", val(t,"device_id","")) + "  @ " + val(t,"run_at",""));
+        }
+        if (rows.isEmpty()) rows.add("No timers.\nTap a device to schedule a block/unblock timer.");
+        listView.setAdapter(new ArrayAdapter<String>(this, android.R.layout.simple_list_item_1, rows));
+    }
+
+    private void loadTimers() { timers = db.listTimers(); }
+
+    private void showDeviceActions(final Map<String,String> device) {
+        final String name = val(device,"name", val(device,"id","Device"));
+        final List<String> macList = parseCsv(getMacsForDevice(device));
+        final List<String> idList = parseCsv(getIdsForDevice(device));
+        String[] opts = new String[]{"Block", "Unblock", "Set timer (block then auto-unblock)", "Rename", "Delete"};
+        new AlertDialog.Builder(this).setTitle(name)
+            .setItems(opts, (dialog, which) -> {
+                if (which == 0) pickMacAndAct(device, macList, idList, "block");
+                else if (which == 1) pickMacAndAct(device, macList, idList, "unblock");
+                else if (which == 2) showTimerDialog(device, idList);
+                else if (which == 3) showRenameDialog(device);
+                else if (which == 4) confirmDelete(device, idList);
+            }).show();
+    }
+
+    private void pickMacAndAct(final Map<String,String> device, final List<String> macs, final List<String> ids, final String action) {
+        if (macs.size() <= 1) { doBlockUnblock(device, ids, action); return; }
+        List<String> options = new ArrayList<String>();
+        options.add("All MACs / records");
+        for (String m : macs) options.add(m);
+        final String[] arr = options.toArray(new String[0]);
+        new AlertDialog.Builder(this).setTitle((action.equals("block")?"Block":"Unblock") + " which MAC?")
+                .setItems(arr, (d,w) -> {
+                    if (w == 0) doBlockUnblock(device, ids, action);
+                    else {
+                        String chosenMac = arr[w];
+                        List<String> chosenIds = new ArrayList<String>();
+                        for (String id : ids) { if (id.equalsIgnoreCase(chosenMac)) { chosenIds.add(id); break; } }
+                        if (chosenIds.isEmpty()) { chosenIds.add(val(device,"id","")); }
+                        Map<String,String> copy = new HashMap<String,String>(device);
+                        copy.put("mac", chosenMac);
+                        doBlockUnblock(copy, chosenIds, action);
+                    }
+                }).show();
+    }
+
+    private void doBlockUnblock(final Map<String,String> device, final List<String> ids, final String action) {
+        final boolean block = "block".equals(action);
+        new Thread(() -> {
+            try {
+                for (String id : ids) {
+                    Map<String,String> row = db.getDevice(id);
+                    if (row == null) row = device;
+                    String mac = val(row, "mac", val(device,"mac",""));
+                    if (mac.isEmpty()) mac = val(device,"mac","");
+                    router.reload();
+                    try { router.setBlocked(mac, block, block?"blocked-by-app":"manual"); } catch (Exception e) {
+                        if (!isLocalMode()) throw e;
+                    }
+                    ContentValues cv = deviceCv(row != null ? row : device);
+                    cv.put("blocked", block?1:0);
+                    cv.put("blocked_reason", block?"manual":"");
+                    cv.put("blocked_at", block?RouterClient.nowSql():"");
+                    cv.put("last_seen", RouterClient.nowSql());
+                    db.upsertDevice(cv);
+                    db.log("info", block?"device_blocked":"device_unblocked", (block?"Blocked ":"Unblocked ") + val(row!=null?row:device,"name",id), id, null);
+                }
+                runOnUiThread(() -> { toast((block?"Blocked ":"Unblocked ") + val(device,"name","device")); loadDevicesFromDb(); renderDevices(); updateWidget(); });
+            } catch (final Exception e) {
+                runOnUiThread(() -> toast("Error: " + e.getMessage()));
+            }
+        }).start();
+    }
+
+    private void showTimerDialog(final Map<String,String> device, final List<String> ids) {
+        final EditText minutes = new EditText(this);
+        minutes.setInputType(InputType.TYPE_CLASS_NUMBER);
+        minutes.setHint("Minutes (e.g. 30)");
+        final EditText reason = new EditText(this); reason.setHint("Reason (optional)");
+        LinearLayout box = new LinearLayout(this); box.setOrientation(LinearLayout.VERTICAL); int p=(int)(16*getResources().getDisplayMetrics().density);
+        box.setPadding(p,p,p,0); box.addView(minutes); box.addView(reason);
+        new AlertDialog.Builder(this).setTitle("Block timer for " + val(device,"name","device"))
+            .setView(box)
+            .setPositiveButton("Start timer", (d,w) -> {
+                String m = minutes.getText().toString().trim();
+                int mins = 0; try { mins = Integer.parseInt(m); } catch(Exception ignored){}
+                if (mins <= 0) { toast("Enter valid minutes"); return; }
+                final int fmins = mins;
+                final String why = reason.getText().toString().trim();
+                new Thread(() -> {
+                    try {
+                        for (String id : ids) {
+                            Map<String,String> row = db.getDevice(id); if (row==null) row=device;
+                            String mac = val(row,"mac", val(device,"mac",""));
+                            router.reload();
+                            try { router.setBlocked(mac, true, why.isEmpty()?"timer":why); } catch (Exception e) { if (!isLocalMode()) throw e; }
+                            ContentValues cv = deviceCv(row); cv.put("blocked",1); cv.put("blocked_reason", why.isEmpty()?"timer":why); cv.put("blocked_at", RouterClient.nowSql()); db.upsertDevice(cv);
+                        }
+                        long runAt = System.currentTimeMillis() + (fmins * 60L * 1000L);
+                        for (String id : ids) {
+                            ContentValues t = new ContentValues();
+                            t.put("id", UUID.randomUUID().toString());
+                            t.put("device_id", id);
+                            t.put("action", "unblock");
+                            t.put("run_at", new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US){{setTimeZone(TimeZone.getTimeZone("UTC"));}}.format(new Date(runAt)));
+                            t.put("status", "pending");
+                            t.put("reason", "Auto-unblock after " + fmins + " min" + (why.isEmpty()?"":" ("+why+")"));
+                            t.put("created_at", RouterClient.nowSql());
+                            db.insertTimer(t);
+                        }
+                        db.log("info","timer_created","Timer set for "+fmins+" min", val(device,"id",""), null);
+                        runOnUiThread(() -> { toast("Blocked. Will auto-unblock in " + fmins + " min"); loadDevicesFromDb(); renderDevices(); loadTimers(); if("timers".equals(currentTab)) renderTimers(); updateWidget(); });
+                    } catch (final Exception e) {
+                        runOnUiThread(() -> toast("Error: " + e.getMessage()));
+                    }
+                }).start();
+            }).setNegativeButton("Cancel", null).show();
+    }
+
+    private void showRenameDialog(final Map<String,String> device) {
+        final EditText inp = new EditText(this); inp.setText(val(device,"name",""));
+        new AlertDialog.Builder(this).setTitle("Rename device").setView(inp)
+            .setPositiveButton("Save", (d,w) -> {
+                String name = inp.getText().toString().trim(); if(name.isEmpty()) return;
+                ContentValues cv = deviceCv(device); cv.put("name", name); db.upsertDevice(cv);
+                loadDevicesFromDb(); renderDevices(); toast("Renamed");
+            }).setNegativeButton("Cancel", null).show();
+    }
+
+    private void confirmDelete(final Map<String,String> device, final List<String> ids) {
+        new AlertDialog.Builder(this).setTitle("Delete device").setMessage("Remove this device from the list?")
+            .setPositiveButton("Delete", (d,w) -> {
+                for (String id: ids) db.deleteDevice(id);
+                db.deleteDevice(val(device,"id",""));
+                loadDevicesFromDb(); renderDevices(); updateWidget(); toast("Deleted");
+            }).setNegativeButton("Cancel", null).show();
+    }
+
+    private void showTimerActions(final Map<String,String> timer) {
+        new AlertDialog.Builder(this).setTitle("Timer")
+                .setMessage(val(timer,"action","") + " " + val(timer,"device_name", val(timer,"device_id","")) + "\n" + val(timer,"run_at","") + "\n" + val(timer,"status",""))
+                .setPositiveButton("Delete", (d,w) -> { db.deleteTimer(val(timer,"id","")); loadTimers(); renderTimers(); updateWidget(); })
+                .setNegativeButton("Close", null).show();
+    }
+
+    private void runDueTimers() {
+        new Thread(() -> {
+            try {
+                List<Map<String,String>> due = db.pendingDueTimers(RouterClient.nowSql());
+                for (Map<String,String> t : due) {
+                    String action = val(t,"action",""); String deviceId = val(t,"device_id",""); String timerId = val(t,"id","");
+                    Map<String,String> device = db.getDevice(deviceId);
+                    try {
+                        if (device != null) {
+                            String mac = val(device,"mac","");
+                            boolean block = "block".equals(action);
+                            router.reload();
+                            try { router.setBlocked(mac, block, "timer"); } catch (Exception e) { if (!isLocalMode()) throw e; }
+                            ContentValues cv = deviceCv(device); cv.put("blocked", block?1:0); cv.put("blocked_reason", block?"timer":""); cv.put("blocked_at", block?RouterClient.nowSql():""); db.upsertDevice(cv);
+                        }
+                        db.updateTimerStatus(timerId, "done", "", RouterClient.nowSql());
+                        db.log("info","timer_executed","Timer executed: "+action, deviceId, timerId);
+                        final String dn = device!=null?val(device,"name",deviceId):deviceId;
+                        runOnUiThread(() -> { toast("Timer executed: " + action + " " + dn); loadDevicesFromDb(); if("devices".equals(currentTab)) renderDevices(); loadTimers(); if("timers".equals(currentTab)) renderTimers(); updateWidget(); });
+                    } catch (Exception e) {
+                        db.updateTimerStatus(timerId, "failed", e.getMessage(), RouterClient.nowSql());
+                    }
+                }
+            } catch (Exception ignored) {}
+        }).start();
+    }
+
+    private void updateWidget() {
+        try {
+            List<Map<String,String>> all = db.listDevices();
+            int total=0, online=0, blocked=0;
+            for (Map<String,String> d : all) { if (isRouterDevice(d)) continue; total++; if("1".equals(d.get("online"))) online++; if("1".equals(d.get("blocked"))) blocked++; }
+            int allowed = Math.max(0, total - blocked);
+            SharedPreferences prefs = getSharedPreferences(RouterWidgetProvider.PREFS, Context.MODE_PRIVATE);
+            prefs.edit().putString("total", String.valueOf(total)).putString("online", String.valueOf(online))
+                    .putString("blocked", String.valueOf(blocked)).putString("allowed", String.valueOf(allowed))
+                    .putString("updated", "Updated " + DateFormat.getTimeInstance(DateFormat.SHORT).format(new Date())).apply();
+            RouterWidgetProvider.updateAll(this);
+        } catch (Exception ignored) {}
+    }
+
+    private void notifyNewDevices(List<Map<String,String>> newOnes) {
+        String names = "";
+        int n = Math.min(3, newOnes.size());
+        for (int i=0;i<n;i++){ if(i>0) names+=", "; names+=val(newOnes.get(i),"name", val(newOnes.get(i),"ip","device")); }
+        if (newOnes.size()>3) names += " +" + (newOnes.size()-3) + " more";
+        final String msg = "New device connected: " + names;
+        toast(msg);
+        try {
+            NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+            if (nm == null) return;
+            android.app.Notification.Builder b;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) b = new android.app.Notification.Builder(this, CHANNEL_ID);
+            else b = new android.app.Notification.Builder(this);
+            b.setContentTitle("Router Control"); b.setContentText(msg); b.setSmallIcon(android.R.drawable.stat_notify_more); b.setAutoCancel(true);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN) b.setStyle(new android.app.Notification.BigTextStyle().bigText(msg));
+            nm.notify((int)(System.currentTimeMillis()%Integer.MAX_VALUE), b.build());
+        } catch (Exception ignored) {}
+    }
+
+    private void createNotificationChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            NotificationChannel channel = new NotificationChannel(CHANNEL_ID, "Router Control Alerts", NotificationManager.IMPORTANCE_DEFAULT);
+            channel.setDescription("Alerts when new devices connect or router events happen");
+            NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+            if (nm != null) nm.createNotificationChannel(channel);
+        }
+    }
+    private void requestNotificationPermission() {
+        if (Build.VERSION.SDK_INT >= 33) {
+            if (checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, 1001);
+            }
+        }
+    }
+
+    private ContentValues deviceCv(Map<String,String> d) {
+        ContentValues cv = new ContentValues();
+        cv.put("id", val(d,"id","")); cv.put("name", val(d,"name","")); cv.put("hostname", val(d,"hostname",""));
+        cv.put("mac", val(d,"mac","")); cv.put("ip", val(d,"ip","")); cv.put("type", val(d,"type","device"));
+        cv.put("online", "1".equals(val(d,"online","0"))?1:0); cv.put("blocked", "1".equals(val(d,"blocked","0"))?1:0);
+        cv.put("blocked_reason", val(d,"blocked_reason","")); cv.put("blocked_at", val(d,"blocked_at",""));
+        cv.put("first_seen", val(d,"first_seen", RouterClient.nowSql())); cv.put("last_seen", val(d,"last_seen", RouterClient.nowSql()));
+        cv.put("raw_json", val(d,"raw_json",""));
+        return cv;
+    }
+
+    private String getMacsForDevice(Map<String,String> d) {
+        try { String raw = val(d,"raw_json",""); if(!raw.isEmpty()){ org.json.JSONObject o=new org.json.JSONObject(raw); String m=o.optString("macs",""); if(!m.isEmpty()) return m; } } catch(Exception ignored){}
+        return val(d,"mac","");
+    }
+    private String getIdsForDevice(Map<String,String> d) {
+        try { String raw = val(d,"raw_json",""); if(!raw.isEmpty()){ org.json.JSONObject o=new org.json.JSONObject(raw); String m=o.optString("ids",""); if(!m.isEmpty()) return m; } } catch(Exception ignored){}
+        return val(d,"id","");
+    }
+    private List<String> parseCsv(String s){ List<String> out=new ArrayList<String>(); if(s==null) return out; for(String p: s.split(",")){ String t=p.trim(); if(!t.isEmpty()) out.add(t);} return out; }
+    private boolean containsToken(String csv, String v){ for(String p: parseCsv(csv)){ if(p.equalsIgnoreCase(v)) return true; } return false; }
+    private static boolean isIp(String s){ return s!=null && s.matches("\\d+\\.\\d+\\.\\d+\\.\\d+"); }
+    private boolean isLocalMode(){ String m=db.getSetting("mode","tozed"); return "local".equals(m)||"demo".equals(m); }
+    private static String val(Map<String,String> m, String k, String d){ if(m==null) return d; String v=m.get(k); return (v==null||v.isEmpty())?d:v; }
+    private void toast(String m){ Toast.makeText(this, m, Toast.LENGTH_SHORT).show(); }
+}

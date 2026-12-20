@@ -1,0 +1,37 @@
+router-control Android App
+=========================
+
+This Android app is a mobile-friendly version of the router-control web application 
+(https://github.com/your/router-control), running on WAMP (PHP + MySQL).
+
+It features all the same tabs and functionality:
+- Devices: View connected devices, block/unblock, delete
+- Timers: Schedule automatic block/unblock actions
+- Activity: Log of all actions
+- Router: Router status and actions
+- Settings: Configure connection mode and details
+
+The app connects to the same API endpoints as the web version:
+- GET/POST to api.php?action=...
+- Same data format and responses
+
+Setup:
+1. Place this Android project in your Android Studio workspace
+2. Update the BASE_URL in ApiClient to point to your router-control backend
+3. The app defaults to http://10.0.2.2 (localhost from Android emulator) or your PC's IP
+4. Complete database setup via setup.php first
+
+Features replicated from web:
+- Device list with search and filter (online/offline/blocked/all)
+- Block/unblock devices with optional timer
+- Schedule timers (immediate, minutes from now, or specific time)
+- Activity log viewer
+- Router info (model, firmware, IP, uptime, Wi-Fi status)
+- Router reboot (Tozed mode)
+- Settings: mode selection (local/demo/mikrotik/tozed), router URL, username/password
+- Network scan
+- Device rename
+- Bulk operations (delete selected devices/timers)
+- Toast notifications
+- Modal dialogs for actions
+- Responsive UI that adapts to screen size

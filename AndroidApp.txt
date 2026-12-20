@@ -1,0 +1,155 @@
+ROUTER-CONTROL ANDROID APP PROJECT
+==================================
+
+This directory contains an Android app project that replicates the router-control
+web application features for mobile devices.
+
+To use this project:
+1. Copy all files to a new Android Studio project directory
+2. Open in Android Studio
+3. Update API_BASE_URL in ApiClient to point to your router-control backend
+4. Sync Gradle dependencies
+5. Build and run
+
+ PROJECT STRUCTURE
+==================
+
+app/
+  src/main/java/com/routercontrol/
+    - MainActivity.kt         # Main activity hosting fragments
+    - ApiClient.kt            # HTTP API client
+    - models/
+      - Device.kt             # Device data model
+      - Timer.kt              # Timer data model
+      - Log.kt                # Activity log model
+      - Config.kt             # App configuration
+    - adapters/
+      - DeviceAdapter.kt      # RecyclerView adapter for devices
+      - TimerAdapter.kt       # RecyclerView adapter for timers
+    - fragments/
+      - DevicesFragment.kt    # Devices tab fragment
+      - TimersFragment.kt     # Timers tab fragment
+      - ActivityFragment.kt   # Activity log fragment
+      - RouterFragment.kt     # Router status fragment
+      - SettingsFragment.kt   # Settings fragment
+    - widgets/
+      - CustomToast.kt        # Custom toast notifications
+  src/main/res/layout/
+    - activity_main.xml       # Main activity layout
+    - fragment_devices.xml    # Devices fragment layout
+    - fragment_timers.xml     # Timers fragment layout
+    - fragment_activity.xml   # Activity log fragment layout
+    - fragment_router.xml     # Router fragment layout
+    - fragment_settings.xml   # Settings fragment layout
+    - item_device.xml         # Device list item
+    - item_timer.xml          # Timer list item
+    - item_log.xml            # Log list item
+    - dialog_block_device.xml # Block device dialog
+    - dialog_create_timer.xml # Create timer dialog
+    - dialog_rename_device.xml # Rename device dialog
+  src/main/res/values/
+    - strings.xml             # String resources
+    - colors.xml              # Color resources
+    - dimens.xml              # Dimension resources
+    - styles.xml              # Style resources
+    - themes.xml              # Theme resources
+
+API ENDPOINTS (same as web)
+===========================
+All API calls go to: http://YOUR_IP/router-control/api.php?action=...
+
+Actions:
+- status          -> {mode, deviceCount, timerCount, blockedCount, onlineCount, network, serverTime}
+- config_get      -> {config: {mode, siteName, routerUrl, username, allowSelfBlock, ...}}
+- config_save     -> Save settings
+- setup_status    -> Check if setup is complete
+- devices         -> List of devices
+- devices_refresh -> Refresh devices (POST)
+- device_block    -> Block a device
+- device_unblock  -> Unblock a device
+- device_rename   -> Rename device
+- device_delete   -> Delete device
+- devices_delete  -> Delete multiple devices
+- timers          -> List of timers
+- timer_create    -> Create a new timer
+- timer_cancel    -> Cancel a timer
+- timer_delete    -> Delete a timer
+- timers_delete   -> Delete multiple timers
+- logs            -> Activity logs
+- network_info    -> Network information
+- network_scan    -> Scan network
+- router_info     -> Router information
+- router_reboot   -> Reboot router
+- run_timers      -> Run due timers
+
+RESUMÉ OF FEATURES REPLICATED
+==============================
+
+DEVICES TAB:
+- Search/filter devices (by name, IP, MAC, online/offline/blocked)
+- Select multiple devices for bulk operations
+- Block device (with optional timer duration)
+- Unblock device
+- Rename device
+- Delete device (single or bulk)
+- View device details (IP, MAC, status, type icon)
+
+TIMERS TAB:
+- View all scheduled timers
+- Cancel pending timers
+- Delete timers
+- Create new timer with multiple modes:
+  * Block/unblock after duration (minutes)
+  * Block/unblock at specific time (datetime-local)
+  * Allow for duration (then block)
+  * Allow only during a time window
+- Timer status badges (pending/done/failed/cancelled)
+
+ACTIVITY TAB:
+- View activity log with timestamps
+- Log levels: info/error
+- Filterable/log entries with device/timer context
+
+ROUTER TAB:
+- Router model and firmware info
+- LAN/WAN IP addresses
+- Network type and band information
+- Signal strength (RSRP, SINR, RSSI)
+- SIM/IMEI info (for mobile routers)
+- Uptime display
+- Wi-Fi status (2.4G/5G)
+- Refresh router info button
+- Reboot router (Tozed mode only)
+
+SETTINGS TAB:
+- Mode selection: local / demo / mikrotik / tozed
+- Network name (display)
+- Router URL (for mikrotik/tozed modes)
+- Username/password for router authentication
+- Allow blocking this PC (safety feature)
+- Test router connection button
+- Re-scan network button
+- Detected network information (gateway, subnet, device count)
+
+RESPONSIVE DESIGN
+==================
+The UI adapts to different screen sizes:
+- Full width sidebar on wide screens
+- Collapsible sidebar on medium screens
+- Single column layout on narrow screens (< 700px)
+- Hidden navigation labels on very narrow screens (< 420px)
+- Two-column stats grid adapts to 1-2 columns
+
+TOAST NOTIFICATIONS
+===================
+- Success, error, and info toasts
+- Auto-dismiss after 3 seconds
+- Positioned at bottom-right
+
+MODAL DIALOGS
+=============
+- Block device modal (choose indefinite or timed, set duration, optional reason)
+- Create timer modal (device selection, action type, time mode, duration/at time, reason)
+- Rename device modal
+- Confirmation dialogs for destructive actions
+- Error/success modals
