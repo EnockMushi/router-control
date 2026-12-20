@@ -469,15 +469,55 @@ public class MainActivity extends Activity {
         final String name = val(device,"name", val(device,"id","Device"));
         final List<String> macList = parseCsv(getMacsForDevice(device));
         final List<String> idList = parseCsv(getIdsForDevice(device));
-        String[] opts = new String[]{"Block", "Unblock", "Set timer (block then auto-unblock)", "Rename", "Delete"};
+        String[] opts = new String[]{"Block now", "Unblock now", "Block for 30 min (auto-unblock)", "Block for 60 min (auto-unblock)", "Custom timer...", "Copy IP", "Copy MAC", "Rename", "Delete"};
         new AlertDialog.Builder(this).setTitle(name)
             .setItems(opts, (dialog, which) -> {
                 if (which == 0) pickMacAndAct(device, macList, idList, "block");
                 else if (which == 1) pickMacAndAct(device, macList, idList, "unblock");
-                else if (which == 2) showTimerDialog(device, idList);
-                else if (which == 3) showRenameDialog(device);
-                else if (which == 4) confirmDelete(device, idList);
+                else if (which == 2) quickBlockTimer(device, idList, 30);
+                else if (which == 3) quickBlockTimer(device, idList, 60);
+                else if (which == 4) showTimerDialog(device, idList);
+                else if (which == 5) copyText("IP", val(device,"ip",""));
+                else if (which == 6) copyText("MAC", val(device,"mac",""));
+                else if (which == 7) showRenameDialog(device);
+                else if (which == 8) confirmDelete(device, idList);
             }).show();
+    }
+
+    private void copyText(String label, String value) {
+        if (value == null || value.trim().isEmpty()) { toast("No " + label + " available"); return; }
+        android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+        if (cm != null) { cm.setPrimaryClip(android.content.ClipData.newPlainText(label, value)); toast(label + " copied"); }
+    }
+
+    private void quickBlockTimer(final Map<String,String> device, final List<String> ids, final int mins) {
+        new Thread(() -> {
+            try {
+                for (String id : ids) {
+                    Map<String,String> row = db.getDevice(id); if (row==null) row=device;
+                    String mac = val(row,"mac", val(device,"mac",""));
+                    router.reload();
+                    try { router.setBlocked(mac, true, "timer"); } catch (Exception e) { if (!isLocalMode()) throw e; }
+                    ContentValues cv = deviceCv(row); cv.put("blocked",1); cv.put("blocked_reason", "timer"); cv.put("blocked_at", RouterClient.nowSql()); db.upsertDevice(cv);
+                }
+                long runAt = System.currentTimeMillis() + (mins * 60L * 1000L);
+                for (String id : ids) {
+                    ContentValues t = new ContentValues();
+                    t.put("id", UUID.randomUUID().toString());
+                    t.put("device_id", id);
+                    t.put("action", "unblock");
+                    t.put("run_at", new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US){{setTimeZone(TimeZone.getTimeZone("UTC"));}}.format(new Date(runAt)));
+                    t.put("status", "pending");
+                    t.put("reason", "Auto-unblock after " + mins + " min");
+                    t.put("created_at", RouterClient.nowSql());
+                    db.insertTimer(t);
+                }
+                db.log("info","timer_created","Timer set for "+mins+" min", val(device,"id",""), null);
+                runOnUiThread(() -> { toast("Blocked for " + mins + " min"); loadDevicesFromDb(); renderDevices(); loadTimers(); if("timers".equals(currentTab)) renderTimers(); updateWidget(); });
+            } catch (final Exception e) {
+                runOnUiThread(() -> toast("Error: " + e.getMessage()));
+            }
+        }).start();
     }
 
     private void pickMacAndAct(final Map<String,String> device, final List<String> macs, final List<String> ids, final String action) {
