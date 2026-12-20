@@ -468,7 +468,11 @@ public class MainActivity extends Activity {
             String mac = val(d,"mac","");
             boolean blocked = "1".equals(d.get("blocked"));
             boolean online = "1".equals(d.get("online"));
-            String status = blocked ? "🔴 BLOCKED" : (online ? "🟢 ONLINE • ALLOWED" : "⚪ OFFLINE");
+            String status;
+            if (blocked && online) status = "🔴 BLOCKED • currently online";
+            else if (blocked) status = "🔴 BLOCKED • offline";
+            else if (online) status = "🟢 ONLINE • allowed";
+            else status = "⚪ OFFLINE";
             String macs = getMacsForDevice(d);
             String extra = macs.contains(",") ? "  • multi-MAC" : "";
             boolean sel = selectedIds.contains(val(d,"id",""));
@@ -634,55 +638,85 @@ public class MainActivity extends Activity {
     }
 
     private void showScheduleDialog(final Map<String,String> device, final List<String> ids) {
-        final String[] actions = new String[]{"Block (then optional auto-unblock)", "Unblock"};
+        final String[] actions = new String[]{
+                "Block until end time (auto-unblock at end)",
+                "Allow until end time (then auto-block at end)",
+                "Block at start time (one-time)",
+                "Unblock at start time (one-time)"
+        };
         final int[] actionIdx = new int[]{0};
         final java.util.Calendar startCal = java.util.Calendar.getInstance();
         startCal.add(java.util.Calendar.MINUTE, 1);
         final java.util.Calendar endCal = java.util.Calendar.getInstance();
         endCal.add(java.util.Calendar.MINUTE, 31);
 
+        ScrollView sv = new ScrollView(this);
+        sv.setBackgroundColor(0xFFF6FAF9);
         LinearLayout box = new LinearLayout(this); box.setOrientation(LinearLayout.VERTICAL);
-        int p=(int)(16*getResources().getDisplayMetrics().density); box.setPadding(p,p,p,0);
-        TextView hint = new TextView(this); hint.setText("Device: " + val(device,"name","")); hint.setTextColor(0xFF1E2D2F); hint.setTextSize(14f);
+        int p=(int)(16*getResources().getDisplayMetrics().density); box.setPadding(p,p,p,p);
+        box.setBackgroundColor(0xFFF6FAF9);
+
+        TextView hint = new TextView(this);
+        hint.setText("Device: " + val(device,"name",""));
+        hint.setTextColor(0xFF173532); hint.setTextSize(15f); hint.setTypeface(null, android.graphics.Typeface.BOLD);
         box.addView(hint);
-        final Button actionBtn = new Button(this); actionBtn.setText("Action: " + actions[0]); styleDialogButton(actionBtn);
+
+        TextView help = new TextView(this);
+        help.setText("Choose what should happen. Use calendar/time buttons to pick exact start and end.");
+        help.setTextColor(0xFF5F7075); help.setTextSize(12f); help.setPadding(0,8,0,8);
+        box.addView(help);
+
+        final Button actionBtn = new Button(this); styleDialogButton(actionBtn);
+        final TextView lblStart = new TextView(this); lblStart.setText("Start (date & time)"); lblStart.setTextColor(0xFF445A5D); lblStart.setPadding(0,p,0,4);
         final Button startDateBtn = new Button(this); styleDialogButton(startDateBtn);
         final Button startTimeBtn = new Button(this); styleDialogButton(startTimeBtn);
+        final TextView lblEnd = new TextView(this); lblEnd.setText("End (date & time)"); lblEnd.setTextColor(0xFF445A5D); lblEnd.setPadding(0,p,0,4);
         final Button endDateBtn = new Button(this); styleDialogButton(endDateBtn);
         final Button endTimeBtn = new Button(this); styleDialogButton(endTimeBtn);
-        final TextView lblStart = new TextView(this); lblStart.setText("Start time"); lblStart.setTextColor(0xFF5F7075); lblStart.setPadding(0,p,0,4);
-        final TextView lblEnd = new TextView(this); lblEnd.setText("End time (auto-unblock, optional for block)"); lblEnd.setTextColor(0xFF5F7075); lblEnd.setPadding(0,p,0,4);
-        final EditText reason = new EditText(this); reason.setHint("Reason (optional)"); reason.setTextColor(0xFF152225); reason.setHintTextColor(0xFF7A8A8D);
+        final TextView summary = new TextView(this); summary.setTextColor(0xFF1A6D60); summary.setTextSize(12f); summary.setPadding(0,p,0,0);
+        final EditText reason = new EditText(this); reason.setHint("Reason (optional)"); reason.setTextColor(0xFF152225); reason.setHintTextColor(0xFF7A8A8D); reason.setBackgroundColor(0xFFFFFFFF); reason.setPadding(p,p,p,p);
 
         Runnable refreshLabels = () -> {
             java.text.SimpleDateFormat df = new java.text.SimpleDateFormat("EEE, dd MMM yyyy", Locale.US);
             java.text.SimpleDateFormat tf = new java.text.SimpleDateFormat("HH:mm", Locale.US);
+            actionBtn.setText("Rule: " + actions[actionIdx[0]]);
             startDateBtn.setText("Start date: " + df.format(startCal.getTime()));
             startTimeBtn.setText("Start time: " + tf.format(startCal.getTime()));
             endDateBtn.setText("End date: " + df.format(endCal.getTime()));
             endTimeBtn.setText("End time: " + tf.format(endCal.getTime()));
+            boolean needsEnd = actionIdx[0] == 0 || actionIdx[0] == 1;
+            lblEnd.setVisibility(needsEnd ? View.VISIBLE : View.GONE);
+            endDateBtn.setVisibility(needsEnd ? View.VISIBLE : View.GONE);
+            endTimeBtn.setVisibility(needsEnd ? View.VISIBLE : View.GONE);
+            if (actionIdx[0] == 0) summary.setText("This will BLOCK at start time and AUTO-UNBLOCK at end time.");
+            else if (actionIdx[0] == 1) summary.setText("This will ALLOW/UNBLOCK at start time and AUTO-BLOCK at end time (connected until end).");
+            else if (actionIdx[0] == 2) summary.setText("This will BLOCK once at the start time.");
+            else summary.setText("This will UNBLOCK once at the start time.");
         };
         refreshLabels.run();
 
         actionBtn.setOnClickListener(v -> {
-            actionIdx[0] = actionIdx[0] == 0 ? 1 : 0;
-            actionBtn.setText("Action: " + actions[actionIdx[0]]);
-            lblEnd.setVisibility(actionIdx[0]==0 ? View.VISIBLE : View.GONE);
-            endDateBtn.setVisibility(actionIdx[0]==0 ? View.VISIBLE : View.GONE);
-            endTimeBtn.setVisibility(actionIdx[0]==0 ? View.VISIBLE : View.GONE);
+            String[] labels = new String[]{
+                "Block until end time (auto-unblock at end)",
+                "Allow until end time (then auto-block at end)",
+                "Block at start time (one-time)",
+                "Unblock at start time (one-time)"
+            };
+            new AlertDialog.Builder(this).setTitle("Select rule").setItems(labels, (dd,w) -> { actionIdx[0]=w; refreshLabels.run(); }).show();
         });
         startDateBtn.setOnClickListener(v -> new android.app.DatePickerDialog(this, (view,y,m,day) -> { startCal.set(java.util.Calendar.YEAR,y); startCal.set(java.util.Calendar.MONTH,m); startCal.set(java.util.Calendar.DAY_OF_MONTH,day); refreshLabels.run(); }, startCal.get(java.util.Calendar.YEAR), startCal.get(java.util.Calendar.MONTH), startCal.get(java.util.Calendar.DAY_OF_MONTH)).show());
         startTimeBtn.setOnClickListener(v -> new android.app.TimePickerDialog(this, (view,h,min) -> { startCal.set(java.util.Calendar.HOUR_OF_DAY,h); startCal.set(java.util.Calendar.MINUTE,min); startCal.set(java.util.Calendar.SECOND,0); refreshLabels.run(); }, startCal.get(java.util.Calendar.HOUR_OF_DAY), startCal.get(java.util.Calendar.MINUTE), true).show());
         endDateBtn.setOnClickListener(v -> new android.app.DatePickerDialog(this, (view,y,m,day) -> { endCal.set(java.util.Calendar.YEAR,y); endCal.set(java.util.Calendar.MONTH,m); endCal.set(java.util.Calendar.DAY_OF_MONTH,day); refreshLabels.run(); }, endCal.get(java.util.Calendar.YEAR), endCal.get(java.util.Calendar.MONTH), endCal.get(java.util.Calendar.DAY_OF_MONTH)).show());
         endTimeBtn.setOnClickListener(v -> new android.app.TimePickerDialog(this, (view,h,min) -> { endCal.set(java.util.Calendar.HOUR_OF_DAY,h); endCal.set(java.util.Calendar.MINUTE,min); endCal.set(java.util.Calendar.SECOND,0); refreshLabels.run(); }, endCal.get(java.util.Calendar.HOUR_OF_DAY), endCal.get(java.util.Calendar.MINUTE), true).show());
 
-        box.addView(actionBtn); box.addView(lblStart); box.addView(startDateBtn); box.addView(startTimeBtn); box.addView(lblEnd); box.addView(endDateBtn); box.addView(endTimeBtn); box.addView(reason);
-        ScrollView sv = new ScrollView(this); sv.addView(box);
+        box.addView(actionBtn); box.addView(summary); box.addView(lblStart); box.addView(startDateBtn); box.addView(startTimeBtn); box.addView(lblEnd); box.addView(endDateBtn); box.addView(endTimeBtn);
+        TextView lblReason = new TextView(this); lblReason.setText("Reason (optional)"); lblReason.setTextColor(0xFF445A5D); lblReason.setPadding(0,p,0,4); box.addView(lblReason); box.addView(reason);
+        sv.addView(box);
 
-        new AlertDialog.Builder(this).setTitle("Add timer").setView(sv)
-            .setPositiveButton("Save timer", (d,w) -> {
+        new AlertDialog.Builder(this).setTitle("Add timer / schedule").setView(sv)
+            .setPositiveButton("Save schedule", (d,w) -> {
                 final String why = reason.getText().toString().trim();
-                final boolean blockAction = actionIdx[0] == 0;
+                final int mode = actionIdx[0];
                 final long startMs = startCal.getTimeInMillis();
                 final long endMs = endCal.getTimeInMillis();
                 new Thread(() -> {
@@ -691,31 +725,37 @@ public class MainActivity extends Activity {
                         String startUtc = sql.format(new Date(startMs));
                         String endUtc = sql.format(new Date(endMs));
                         long now = System.currentTimeMillis();
-                        // if start is now/past (within 60s), apply immediately
+                        boolean needsEnd = (mode == 0 || mode == 1);
+                        if (needsEnd && endMs <= startMs) throw new Exception("End time must be after start time.");
+
+                        String startAction = (mode == 0 || mode == 2) ? "block" : "unblock";
+                        String endAction = (mode == 0) ? "unblock" : "block";
+
+                        // start
                         if (startMs <= now + 60000) {
                             for (String id : ids) {
                                 Map<String,String> row = db.getDevice(id); if (row==null) row=device;
                                 String mac = val(row,"mac", val(device,"mac",""));
                                 router.reload();
-                                try { router.setBlocked(mac, blockAction, why.isEmpty()?"timer":why); } catch (Exception e) { if (!isLocalMode()) throw e; }
-                                ContentValues cv = deviceCv(row); cv.put("blocked", blockAction?1:0); cv.put("blocked_reason", why.isEmpty()?"timer":why); cv.put("blocked_at", blockAction?RouterClient.nowSql():""); db.upsertDevice(cv);
+                                try { router.setBlocked(mac, "block".equals(startAction), why.isEmpty()?"schedule":why); } catch (Exception e) { if (!isLocalMode()) throw e; }
+                                ContentValues cv = deviceCv(row); cv.put("blocked", "block".equals(startAction)?1:0); cv.put("blocked_reason", "block".equals(startAction)?(why.isEmpty()?"schedule":why):""); cv.put("blocked_at", "block".equals(startAction)?RouterClient.nowSql():""); db.upsertDevice(cv);
                             }
                         } else {
                             for (String id : ids) {
                                 ContentValues t = new ContentValues(); t.put("id", UUID.randomUUID().toString()); t.put("device_id", id);
-                                t.put("action", blockAction?"block":"unblock"); t.put("run_at", startUtc); t.put("status","pending");
-                                t.put("reason", why.isEmpty()?"scheduled":why); t.put("created_at", RouterClient.nowSql()); db.insertTimer(t);
+                                t.put("action", startAction); t.put("run_at", startUtc); t.put("status","pending");
+                                t.put("reason", why.isEmpty()?"scheduled start":why); t.put("created_at", RouterClient.nowSql()); db.insertTimer(t);
                             }
                         }
-                        if (blockAction) {
-                            if (endMs <= startMs) throw new Exception("End time must be after start time.");
+                        // end
+                        if (needsEnd) {
                             for (String id : ids) {
                                 ContentValues t = new ContentValues(); t.put("id", UUID.randomUUID().toString()); t.put("device_id", id);
-                                t.put("action", "unblock"); t.put("run_at", endUtc); t.put("status","pending");
-                                t.put("reason", "Auto-unblock (scheduled)" + (why.isEmpty()?"":" - "+why)); t.put("created_at", RouterClient.nowSql()); db.insertTimer(t);
+                                t.put("action", endAction); t.put("run_at", endUtc); t.put("status","pending");
+                                t.put("reason", "Scheduled end (" + endAction + ")" + (why.isEmpty()?"":" - "+why)); t.put("created_at", RouterClient.nowSql()); db.insertTimer(t);
                             }
                         }
-                        db.log("info","timer_created","Scheduled " + (blockAction?"block":"unblock") + " for " + val(device,"name","device"), val(device,"id",""), null);
+                        db.log("info","timer_created","Schedule saved: " + actions[mode], val(device,"id",""), null);
                         runOnUiThread(() -> { toast("Schedule saved"); loadDevicesFromDb(); renderDevices(); loadTimers(); if("timers".equals(currentTab)) renderTimers(); updateWidget(); });
                     } catch (final Exception e) {
                         runOnUiThread(() -> toast("Error: " + e.getMessage()));
