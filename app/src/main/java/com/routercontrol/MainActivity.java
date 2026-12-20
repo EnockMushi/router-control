@@ -46,12 +46,14 @@ public class MainActivity extends Activity {
     private ScrollView settingsView;
     private TextView subtitle, statusLine;
     private EditText inpSearch;
-    private View devicesToolbar;
+    private View devicesToolbar, timersToolbar, bulkBar;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private List<Map<String,String>> devices = new ArrayList<Map<String,String>>();
     private List<Map<String,String>> timers = new ArrayList<Map<String,String>>();
     private List<Map<String,String>> logs = new ArrayList<Map<String,String>>();
     private Set<String> knownIds = new HashSet<String>();
+    private Set<String> selectedIds = new HashSet<String>();
+    private boolean selectionMode = false;
     private boolean primed = false;
     private String currentTab = "devices";
     private String filter = "all";
@@ -83,6 +85,8 @@ public class MainActivity extends Activity {
         statusLine = findViewById(R.id.statusLine);
         inpSearch = findViewById(R.id.inpSearch);
         devicesToolbar = findViewById(R.id.devicesToolbar);
+        timersToolbar = findViewById(R.id.timersToolbar);
+        bulkBar = findViewById(R.id.bulkBar);
 
         btnDevices.setOnClickListener(v -> showTab("devices"));
         btnTimers.setOnClickListener(v -> showTab("timers"));
@@ -97,6 +101,10 @@ public class MainActivity extends Activity {
         findViewById(R.id.btnFilterAll).setOnClickListener(v -> { filter="all"; styleFilters(); renderDevices(); });
         findViewById(R.id.btnFilterOnline).setOnClickListener(v -> { filter="online"; styleFilters(); renderDevices(); });
         findViewById(R.id.btnFilterBlocked).setOnClickListener(v -> { filter="blocked"; styleFilters(); renderDevices(); });
+        findViewById(R.id.btnAddTimer).setOnClickListener(v -> showAddTimerDialog(null));
+        findViewById(R.id.btnSelectAll).setOnClickListener(v -> { for (Map<String,String> d : getFilteredDevices()) selectedIds.add(val(d,"id","")); renderDevices(); });
+        findViewById(R.id.btnDeleteSelected).setOnClickListener(v -> confirmDeleteSelected());
+        findViewById(R.id.btnCancelSelect).setOnClickListener(v -> { selectionMode=false; selectedIds.clear(); renderDevices(); });
 
         inpSearch.addTextChangedListener(new android.text.TextWatcher() {
             public void beforeTextChanged(CharSequence s,int a,int b,int c){} public void onTextChanged(CharSequence s,int a,int b,int c){}
@@ -106,12 +114,21 @@ public class MainActivity extends Activity {
         listView.setOnItemClickListener((parent, view, position, id) -> {
             if ("devices".equals(currentTab)) {
                 List<Map<String,String>> shown = getFilteredDevices();
-                if (position >= 0 && position < shown.size()) showDeviceActions(shown.get(position));
+                if (position < 0 || position >= shown.size()) return;
+                Map<String,String> d = shown.get(position);
+                if (selectionMode) { toggleSelect(d); return; }
+                showDeviceActions(d);
             } else if ("timers".equals(currentTab)) {
                 if (position >= 0 && position < timers.size()) showTimerActions(timers.get(position));
-            } else if ("activity".equals(currentTab)) {
-                // no-op
             }
+        });
+        listView.setOnItemLongClickListener((parent, view, position, id) -> {
+            if (!"devices".equals(currentTab)) return false;
+            List<Map<String,String>> shown = getFilteredDevices();
+            if (position < 0 || position >= shown.size()) return false;
+            selectionMode = true;
+            toggleSelect(shown.get(position));
+            return true;
         });
 
         loadSettingsIntoForm();
@@ -135,6 +152,7 @@ public class MainActivity extends Activity {
         settingsView.setVisibility("settings".equals(tab) ? View.VISIBLE : View.GONE);
         listView.setVisibility("settings".equals(tab) ? View.GONE : View.VISIBLE);
         devicesToolbar.setVisibility("devices".equals(tab) ? View.VISIBLE : View.GONE);
+        timersToolbar.setVisibility("timers".equals(tab) ? View.VISIBLE : View.GONE);
         styleTab(R.id.btnDevices, "devices".equals(tab));
         styleTab(R.id.btnTimers, "timers".equals(tab));
         styleTab(R.id.btnActivity, "activity".equals(tab));
@@ -150,6 +168,26 @@ public class MainActivity extends Activity {
         if (b == null) return;
         b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(active ? 0xFF1A7A66 : 0xFFDCEFEB));
         b.setTextColor(active ? 0xFFFFFFFF : 0xFF145247);
+    }
+
+    private void toggleSelect(Map<String,String> d) {
+        String id = val(d,"id","");
+        if (id.isEmpty()) return;
+        if (selectedIds.contains(id)) selectedIds.remove(id); else selectedIds.add(id);
+        if (selectedIds.isEmpty()) selectionMode = false;
+        renderDevices();
+    }
+
+    private void confirmDeleteSelected() {
+        if (selectedIds.isEmpty()) { toast("No devices selected"); return; }
+        final List<String> ids = new ArrayList<String>(selectedIds);
+        new AlertDialog.Builder(this).setTitle("Delete selected")
+            .setMessage("Delete " + ids.size() + " selected device(s)?")
+            .setPositiveButton("Delete", (d,w) -> {
+                for (String id : ids) db.deleteDevice(id);
+                selectionMode = false; selectedIds.clear();
+                loadDevicesFromDb(); renderDevices(); updateWidget(); toast("Deleted " + ids.size() + " device(s)");
+            }).setNegativeButton("Cancel", null).show();
     }
 
     private void styleFilters() {
@@ -430,13 +468,16 @@ public class MainActivity extends Activity {
             String mac = val(d,"mac","");
             boolean blocked = "1".equals(d.get("blocked"));
             boolean online = "1".equals(d.get("online"));
-            String status = blocked ? "BLOCKED" : (online ? "ONLINE • ALLOWED" : "OFFLINE");
+            String status = blocked ? "🔴 BLOCKED" : (online ? "🟢 ONLINE • ALLOWED" : "⚪ OFFLINE");
             String macs = getMacsForDevice(d);
-            String extra = macs.contains(",") ? "  [multi-MAC]" : "";
-            rows.add(name + "\n" + status + extra + "\nIP: " + (ip.isEmpty()?"-":ip) + "    MAC: " + (mac.isEmpty()?"-":mac));
+            String extra = macs.contains(",") ? "  • multi-MAC" : "";
+            boolean sel = selectedIds.contains(val(d,"id",""));
+            String prefix = selectionMode ? (sel ? "☑  " : "☐  ") : "";
+            rows.add(prefix + name + "\n" + status + extra + "\nIP: " + (ip.isEmpty()?"-":ip) + "    MAC: " + (mac.isEmpty()?"-":mac) + "\nTap for actions" + (selectionMode ? " • tap to select" : " • long-press to multi-select"));
         }
         if (rows.isEmpty()) rows.add("No devices found.\nGo to Settings, set router IP/user/pass, then tap Refresh.");
         listView.setAdapter(new ArrayAdapter<String>(this, R.layout.item_device, R.id.item_text, rows));
+        bulkBar.setVisibility(selectionMode ? View.VISIBLE : View.GONE);
         updateStats();
         updateWidget();
     }
@@ -569,6 +610,130 @@ public class MainActivity extends Activity {
         }).start();
     }
 
+    private void showAddTimerDialog(final Map<String,String> preselected) {
+        final List<Map<String,String>> all = db.listDevices();
+        final List<Map<String,String>> devs = new ArrayList<Map<String,String>>();
+        for (Map<String,String> d : all) if (!isRouterDevice(d)) devs.add(d);
+        if (devs.isEmpty()) { toast("No devices found. Refresh devices first."); return; }
+        String[] names = new String[devs.size()];
+        int sel = 0;
+        for (int i=0;i<devs.size();i++) {
+            names[i] = val(devs.get(i),"name", val(devs.get(i),"ip", val(devs.get(i),"id","Device")));
+            if (preselected != null && val(devs.get(i),"id","").equals(val(preselected,"id",""))) sel = i;
+        }
+        final int[] chosen = new int[]{sel};
+        new AlertDialog.Builder(this).setTitle("Select device")
+            .setSingleChoiceItems(names, sel, (d,w) -> chosen[0]=w)
+            .setPositiveButton("Next", (d,w) -> {
+                Map<String,String> device = devs.get(chosen[0]);
+                List<String> ids = parseCsv(getIdsForDevice(device));
+                if (ids.isEmpty()) ids.add(val(device,"id",""));
+                showScheduleDialog(device, ids);
+            })
+            .setNegativeButton("Cancel", null).show();
+    }
+
+    private void showScheduleDialog(final Map<String,String> device, final List<String> ids) {
+        final String[] actions = new String[]{"Block (then optional auto-unblock)", "Unblock"};
+        final int[] actionIdx = new int[]{0};
+        final java.util.Calendar startCal = java.util.Calendar.getInstance();
+        startCal.add(java.util.Calendar.MINUTE, 1);
+        final java.util.Calendar endCal = java.util.Calendar.getInstance();
+        endCal.add(java.util.Calendar.MINUTE, 31);
+
+        LinearLayout box = new LinearLayout(this); box.setOrientation(LinearLayout.VERTICAL);
+        int p=(int)(16*getResources().getDisplayMetrics().density); box.setPadding(p,p,p,0);
+        TextView hint = new TextView(this); hint.setText("Device: " + val(device,"name","")); hint.setTextColor(0xFF1E2D2F); hint.setTextSize(14f);
+        box.addView(hint);
+        final Button actionBtn = new Button(this); actionBtn.setText("Action: " + actions[0]); styleDialogButton(actionBtn);
+        final Button startDateBtn = new Button(this); styleDialogButton(startDateBtn);
+        final Button startTimeBtn = new Button(this); styleDialogButton(startTimeBtn);
+        final Button endDateBtn = new Button(this); styleDialogButton(endDateBtn);
+        final Button endTimeBtn = new Button(this); styleDialogButton(endTimeBtn);
+        final TextView lblStart = new TextView(this); lblStart.setText("Start time"); lblStart.setTextColor(0xFF5F7075); lblStart.setPadding(0,p,0,4);
+        final TextView lblEnd = new TextView(this); lblEnd.setText("End time (auto-unblock, optional for block)"); lblEnd.setTextColor(0xFF5F7075); lblEnd.setPadding(0,p,0,4);
+        final EditText reason = new EditText(this); reason.setHint("Reason (optional)"); reason.setTextColor(0xFF152225); reason.setHintTextColor(0xFF7A8A8D);
+
+        Runnable refreshLabels = () -> {
+            java.text.SimpleDateFormat df = new java.text.SimpleDateFormat("EEE, dd MMM yyyy", Locale.US);
+            java.text.SimpleDateFormat tf = new java.text.SimpleDateFormat("HH:mm", Locale.US);
+            startDateBtn.setText("Start date: " + df.format(startCal.getTime()));
+            startTimeBtn.setText("Start time: " + tf.format(startCal.getTime()));
+            endDateBtn.setText("End date: " + df.format(endCal.getTime()));
+            endTimeBtn.setText("End time: " + tf.format(endCal.getTime()));
+        };
+        refreshLabels.run();
+
+        actionBtn.setOnClickListener(v -> {
+            actionIdx[0] = actionIdx[0] == 0 ? 1 : 0;
+            actionBtn.setText("Action: " + actions[actionIdx[0]]);
+            lblEnd.setVisibility(actionIdx[0]==0 ? View.VISIBLE : View.GONE);
+            endDateBtn.setVisibility(actionIdx[0]==0 ? View.VISIBLE : View.GONE);
+            endTimeBtn.setVisibility(actionIdx[0]==0 ? View.VISIBLE : View.GONE);
+        });
+        startDateBtn.setOnClickListener(v -> new android.app.DatePickerDialog(this, (view,y,m,day) -> { startCal.set(java.util.Calendar.YEAR,y); startCal.set(java.util.Calendar.MONTH,m); startCal.set(java.util.Calendar.DAY_OF_MONTH,day); refreshLabels.run(); }, startCal.get(java.util.Calendar.YEAR), startCal.get(java.util.Calendar.MONTH), startCal.get(java.util.Calendar.DAY_OF_MONTH)).show());
+        startTimeBtn.setOnClickListener(v -> new android.app.TimePickerDialog(this, (view,h,min) -> { startCal.set(java.util.Calendar.HOUR_OF_DAY,h); startCal.set(java.util.Calendar.MINUTE,min); startCal.set(java.util.Calendar.SECOND,0); refreshLabels.run(); }, startCal.get(java.util.Calendar.HOUR_OF_DAY), startCal.get(java.util.Calendar.MINUTE), true).show());
+        endDateBtn.setOnClickListener(v -> new android.app.DatePickerDialog(this, (view,y,m,day) -> { endCal.set(java.util.Calendar.YEAR,y); endCal.set(java.util.Calendar.MONTH,m); endCal.set(java.util.Calendar.DAY_OF_MONTH,day); refreshLabels.run(); }, endCal.get(java.util.Calendar.YEAR), endCal.get(java.util.Calendar.MONTH), endCal.get(java.util.Calendar.DAY_OF_MONTH)).show());
+        endTimeBtn.setOnClickListener(v -> new android.app.TimePickerDialog(this, (view,h,min) -> { endCal.set(java.util.Calendar.HOUR_OF_DAY,h); endCal.set(java.util.Calendar.MINUTE,min); endCal.set(java.util.Calendar.SECOND,0); refreshLabels.run(); }, endCal.get(java.util.Calendar.HOUR_OF_DAY), endCal.get(java.util.Calendar.MINUTE), true).show());
+
+        box.addView(actionBtn); box.addView(lblStart); box.addView(startDateBtn); box.addView(startTimeBtn); box.addView(lblEnd); box.addView(endDateBtn); box.addView(endTimeBtn); box.addView(reason);
+        ScrollView sv = new ScrollView(this); sv.addView(box);
+
+        new AlertDialog.Builder(this).setTitle("Add timer").setView(sv)
+            .setPositiveButton("Save timer", (d,w) -> {
+                final String why = reason.getText().toString().trim();
+                final boolean blockAction = actionIdx[0] == 0;
+                final long startMs = startCal.getTimeInMillis();
+                final long endMs = endCal.getTimeInMillis();
+                new Thread(() -> {
+                    try {
+                        java.text.SimpleDateFormat sql = new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US); sql.setTimeZone(TimeZone.getTimeZone("UTC"));
+                        String startUtc = sql.format(new Date(startMs));
+                        String endUtc = sql.format(new Date(endMs));
+                        long now = System.currentTimeMillis();
+                        // if start is now/past (within 60s), apply immediately
+                        if (startMs <= now + 60000) {
+                            for (String id : ids) {
+                                Map<String,String> row = db.getDevice(id); if (row==null) row=device;
+                                String mac = val(row,"mac", val(device,"mac",""));
+                                router.reload();
+                                try { router.setBlocked(mac, blockAction, why.isEmpty()?"timer":why); } catch (Exception e) { if (!isLocalMode()) throw e; }
+                                ContentValues cv = deviceCv(row); cv.put("blocked", blockAction?1:0); cv.put("blocked_reason", why.isEmpty()?"timer":why); cv.put("blocked_at", blockAction?RouterClient.nowSql():""); db.upsertDevice(cv);
+                            }
+                        } else {
+                            for (String id : ids) {
+                                ContentValues t = new ContentValues(); t.put("id", UUID.randomUUID().toString()); t.put("device_id", id);
+                                t.put("action", blockAction?"block":"unblock"); t.put("run_at", startUtc); t.put("status","pending");
+                                t.put("reason", why.isEmpty()?"scheduled":why); t.put("created_at", RouterClient.nowSql()); db.insertTimer(t);
+                            }
+                        }
+                        if (blockAction) {
+                            if (endMs <= startMs) throw new Exception("End time must be after start time.");
+                            for (String id : ids) {
+                                ContentValues t = new ContentValues(); t.put("id", UUID.randomUUID().toString()); t.put("device_id", id);
+                                t.put("action", "unblock"); t.put("run_at", endUtc); t.put("status","pending");
+                                t.put("reason", "Auto-unblock (scheduled)" + (why.isEmpty()?"":" - "+why)); t.put("created_at", RouterClient.nowSql()); db.insertTimer(t);
+                            }
+                        }
+                        db.log("info","timer_created","Scheduled " + (blockAction?"block":"unblock") + " for " + val(device,"name","device"), val(device,"id",""), null);
+                        runOnUiThread(() -> { toast("Schedule saved"); loadDevicesFromDb(); renderDevices(); loadTimers(); if("timers".equals(currentTab)) renderTimers(); updateWidget(); });
+                    } catch (final Exception e) {
+                        runOnUiThread(() -> toast("Error: " + e.getMessage()));
+                    }
+                }).start();
+            })
+            .setNegativeButton("Cancel", null).show();
+    }
+
+    private void styleDialogButton(Button b) {
+        b.setAllCaps(false);
+        b.setTextColor(0xFF145247);
+        b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xFFDCEFEB));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = (int)(8*getResources().getDisplayMetrics().density);
+        b.setLayoutParams(lp);
+    }
+
     private void showTimerDialog(final Map<String,String> device, final List<String> ids) {
         final EditText minutes = new EditText(this);
         minutes.setInputType(InputType.TYPE_CLASS_NUMBER);
@@ -693,10 +858,20 @@ public class MainActivity extends Activity {
         try {
             NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
             if (nm == null) return;
+            android.content.Intent openIntent = new android.content.Intent(this, MainActivity.class);
+            openIntent.setFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK | android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP);
+            int flags = android.app.PendingIntent.FLAG_UPDATE_CURRENT;
+            if (Build.VERSION.SDK_INT >= 23) flags |= android.app.PendingIntent.FLAG_IMMUTABLE;
+            android.app.PendingIntent pi = android.app.PendingIntent.getActivity(this, 1001, openIntent, flags);
+
             android.app.Notification.Builder b;
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) b = new android.app.Notification.Builder(this, CHANNEL_ID);
             else b = new android.app.Notification.Builder(this);
-            b.setContentTitle("Router Control"); b.setContentText(msg); b.setSmallIcon(android.R.drawable.stat_notify_more); b.setAutoCancel(true);
+            b.setContentTitle("Router Control");
+            b.setContentText(msg);
+            b.setSmallIcon(android.R.drawable.stat_notify_more);
+            b.setAutoCancel(true);
+            b.setContentIntent(pi);
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN) b.setStyle(new android.app.Notification.BigTextStyle().bigText(msg));
             nm.notify((int)(System.currentTimeMillis()%Integer.MAX_VALUE), b.build());
         } catch (Exception ignored) {}

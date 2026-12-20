@@ -52,6 +52,15 @@
             <Button android:id="@+id/btnFilterBlocked" android:layout_width="0dp" android:layout_height="36dp" android:layout_weight="1" android:layout_marginEnd="6dp" android:text="Blocked" android:textAllCaps="false" android:textSize="12sp" android:textColor="#145247" android:backgroundTint="#E7EFED"/>
             <Button android:id="@+id/btnRefreshQuick" android:layout_width="0dp" android:layout_height="36dp" android:layout_weight="1" android:text="Refresh" android:textAllCaps="false" android:textSize="12sp" android:textColor="#FFFFFF" android:backgroundTint="#1A7A66"/>
         </LinearLayout>
+        <LinearLayout android:id="@+id/bulkBar" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:paddingTop="8dp" android:visibility="gone">
+            <Button android:id="@+id/btnSelectAll" android:layout_width="0dp" android:layout_height="38dp" android:layout_weight="1" android:layout_marginEnd="6dp" android:text="Select all" android:textAllCaps="false" android:textSize="12sp" android:textColor="#145247" android:backgroundTint="#DCEFEB"/>
+            <Button android:id="@+id/btnDeleteSelected" android:layout_width="0dp" android:layout_height="38dp" android:layout_weight="1" android:layout_marginEnd="6dp" android:text="Delete selected" android:textAllCaps="false" android:textSize="12sp" android:textColor="#FFFFFF" android:backgroundTint="#C4554A"/>
+            <Button android:id="@+id/btnCancelSelect" android:layout_width="0dp" android:layout_height="38dp" android:layout_weight="1" android:text="Cancel" android:textAllCaps="false" android:textSize="12sp" android:textColor="#145247" android:backgroundTint="#E7EFED"/>
+        </LinearLayout>
+    </LinearLayout>
+
+    <LinearLayout android:id="@+id/timersToolbar" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:paddingLeft="10dp" android:paddingRight="10dp" android:paddingBottom="8dp" android:visibility="gone">
+        <Button android:id="@+id/btnAddTimer" android:layout_width="match_parent" android:layout_height="44dp" android:text="+ Add timer / schedule" android:textAllCaps="false" android:textStyle="bold" android:textColor="#FFFFFF" android:backgroundTint="#1A7A66"/>
     </LinearLayout>
 
     <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:background="#EDF3F1">
