@@ -44,13 +44,17 @@ public class MainActivity extends Activity {
     private RouterClient router;
     private ListView listView;
     private ScrollView settingsView;
-    private TextView subtitle;
+    private TextView subtitle, statusLine;
+    private EditText inpSearch;
+    private View devicesToolbar;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private List<Map<String,String>> devices = new ArrayList<Map<String,String>>();
     private List<Map<String,String>> timers = new ArrayList<Map<String,String>>();
+    private List<Map<String,String>> logs = new ArrayList<Map<String,String>>();
     private Set<String> knownIds = new HashSet<String>();
     private boolean primed = false;
     private String currentTab = "devices";
+    private String filter = "all";
     private final Runnable poller = new Runnable() {
         @Override public void run() {
             refreshDevicesSilently();
@@ -73,21 +77,40 @@ public class MainActivity extends Activity {
         settingsView = findViewById(R.id.settingsView);
         Button btnDevices = findViewById(R.id.btnDevices);
         Button btnTimers = findViewById(R.id.btnTimers);
+        Button btnActivity = findViewById(R.id.btnActivity);
         Button btnSettings = findViewById(R.id.btnSettings);
         subtitle = findViewById(R.id.subtitle);
+        statusLine = findViewById(R.id.statusLine);
+        inpSearch = findViewById(R.id.inpSearch);
+        devicesToolbar = findViewById(R.id.devicesToolbar);
 
         btnDevices.setOnClickListener(v -> showTab("devices"));
         btnTimers.setOnClickListener(v -> showTab("timers"));
+        btnActivity.setOnClickListener(v -> showTab("activity"));
         btnSettings.setOnClickListener(v -> showTab("settings"));
 
         findViewById(R.id.btnSaveSettings).setOnClickListener(v -> saveSettings());
         findViewById(R.id.btnRefresh).setOnClickListener(v -> refreshDevices(true));
+        findViewById(R.id.btnRefreshQuick).setOnClickListener(v -> refreshDevices(true));
+        findViewById(R.id.btnBlockAll).setOnClickListener(v -> blockAll(true));
+        findViewById(R.id.btnUnblockAll).setOnClickListener(v -> blockAll(false));
+        findViewById(R.id.btnFilterAll).setOnClickListener(v -> { filter="all"; styleFilters(); renderDevices(); });
+        findViewById(R.id.btnFilterOnline).setOnClickListener(v -> { filter="online"; styleFilters(); renderDevices(); });
+        findViewById(R.id.btnFilterBlocked).setOnClickListener(v -> { filter="blocked"; styleFilters(); renderDevices(); });
+
+        inpSearch.addTextChangedListener(new android.text.TextWatcher() {
+            public void beforeTextChanged(CharSequence s,int a,int b,int c){} public void onTextChanged(CharSequence s,int a,int b,int c){}
+            public void afterTextChanged(android.text.Editable s){ if("devices".equals(currentTab)) renderDevices(); }
+        });
 
         listView.setOnItemClickListener((parent, view, position, id) -> {
             if ("devices".equals(currentTab)) {
-                if (position >= 0 && position < devices.size()) showDeviceActions(devices.get(position));
+                List<Map<String,String>> shown = getFilteredDevices();
+                if (position >= 0 && position < shown.size()) showDeviceActions(shown.get(position));
             } else if ("timers".equals(currentTab)) {
                 if (position >= 0 && position < timers.size()) showTimerActions(timers.get(position));
+            } else if ("activity".equals(currentTab)) {
+                // no-op
             }
         });
 
@@ -111,11 +134,14 @@ public class MainActivity extends Activity {
         currentTab = tab;
         settingsView.setVisibility("settings".equals(tab) ? View.VISIBLE : View.GONE);
         listView.setVisibility("settings".equals(tab) ? View.GONE : View.VISIBLE);
+        devicesToolbar.setVisibility("devices".equals(tab) ? View.VISIBLE : View.GONE);
         styleTab(R.id.btnDevices, "devices".equals(tab));
         styleTab(R.id.btnTimers, "timers".equals(tab));
+        styleTab(R.id.btnActivity, "activity".equals(tab));
         styleTab(R.id.btnSettings, "settings".equals(tab));
-        if ("devices".equals(tab)) { loadDevicesFromDb(); renderDevices(); subtitle.setText("Connected devices on your network"); }
+        if ("devices".equals(tab)) { loadDevicesFromDb(); renderDevices(); subtitle.setText("Control and monitor connected devices"); }
         else if ("timers".equals(tab)) { loadTimers(); renderTimers(); subtitle.setText("Scheduled block / unblock timers"); }
+        else if ("activity".equals(tab)) { loadLogs(); renderLogs(); subtitle.setText("Recent activity and events"); }
         else { subtitle.setText("Router connection & app settings"); }
     }
 
@@ -124,6 +150,60 @@ public class MainActivity extends Activity {
         if (b == null) return;
         b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(active ? 0xFF1A7A66 : 0xFFDCEFEB));
         b.setTextColor(active ? 0xFFFFFFFF : 0xFF145247);
+    }
+
+    private void styleFilters() {
+        styleFilterBtn(R.id.btnFilterAll, "all".equals(filter));
+        styleFilterBtn(R.id.btnFilterOnline, "online".equals(filter));
+        styleFilterBtn(R.id.btnFilterBlocked, "blocked".equals(filter));
+    }
+    private void styleFilterBtn(int id, boolean active) {
+        Button b = findViewById(id); if (b==null) return;
+        b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(active ? 0xFF1A7A66 : 0xFFE7EFED));
+        b.setTextColor(active ? 0xFFFFFFFF : 0xFF145247);
+    }
+
+    private void updateStats() {
+        int total=0, onlineAllowed=0, blocked=0;
+        List<Map<String,String>> all = db.listDevices();
+        for (Map<String,String> d : all) {
+            if (isRouterDevice(d)) continue;
+            total++;
+            boolean isBlocked = "1".equals(d.get("blocked"));
+            boolean isOnline = "1".equals(d.get("online"));
+            if (isBlocked) blocked++;
+            if (isOnline && !isBlocked) onlineAllowed++;
+        }
+        ((TextView)findViewById(R.id.statTotal)).setText(String.valueOf(total));
+        ((TextView)findViewById(R.id.statOnline)).setText(String.valueOf(onlineAllowed));
+        ((TextView)findViewById(R.id.statBlocked)).setText(String.valueOf(blocked));
+        if (statusLine != null) statusLine.setText("Allowed online: " + onlineAllowed + "   •   Blocked: " + blocked + "   •   Total: " + total);
+        styleFilters();
+    }
+
+    private void blockAll(final boolean block) {
+        new Thread(() -> {
+            try {
+                List<Map<String,String>> all = db.listDevices();
+                int n=0;
+                for (Map<String,String> d : all) {
+                    if (isRouterDevice(d)) continue;
+                    String mac = val(d,"mac","");
+                    router.reload();
+                    try { router.setBlocked(mac, block, block?"blocked-all":"unblocked-all"); } catch(Exception e){ if(!isLocalMode()) throw e; }
+                    ContentValues cv = deviceCv(d);
+                    cv.put("blocked", block?1:0);
+                    cv.put("blocked_reason", block?"blocked-all":"");
+                    cv.put("blocked_at", block?RouterClient.nowSql():"");
+                    db.upsertDevice(cv);
+                    n++;
+                }
+                final int fn=n;
+                runOnUiThread(() -> { toast((block?"Blocked ":"Unblocked ") + fn + " devices"); loadDevicesFromDb(); renderDevices(); updateWidget(); });
+            } catch (final Exception e) {
+                runOnUiThread(() -> toast("Error: " + e.getMessage()));
+            }
+        }).start();
     }
 
     private void loadSettingsIntoForm() {
@@ -324,28 +404,62 @@ public class MainActivity extends Activity {
         return "192.168.1.1";
     }
 
-    private void renderDevices() {
-        List<String> rows = new ArrayList<String>();
+    private List<Map<String,String>> getFilteredDevices() {
+        String q = inpSearch != null ? inpSearch.getText().toString().trim().toLowerCase(Locale.US) : "";
+        List<Map<String,String>> out = new ArrayList<Map<String,String>>();
         for (Map<String,String> d : devices) {
+            boolean online = "1".equals(d.get("online"));
+            boolean blocked = "1".equals(d.get("blocked"));
+            if ("online".equals(filter) && !(online && !blocked)) continue;
+            if ("blocked".equals(filter) && !blocked) continue;
+            if (!q.isEmpty()) {
+                String hay = (val(d,"name","")+" "+val(d,"hostname","")+" "+val(d,"ip","")+" "+val(d,"mac","")+" "+val(d,"id","")).toLowerCase(Locale.US);
+                if (!hay.contains(q)) continue;
+            }
+            out.add(d);
+        }
+        return out;
+    }
+
+    private void renderDevices() {
+        List<Map<String,String>> shown = getFilteredDevices();
+        List<String> rows = new ArrayList<String>();
+        for (Map<String,String> d : shown) {
             String name = val(d,"name", val(d,"ip", val(d,"id","Device")));
             String ip = val(d,"ip","");
             String mac = val(d,"mac","");
-            String status = "1".equals(d.get("blocked")) ? "BLOCKED" : ("1".equals(d.get("online")) ? "Online (Allowed)" : "Offline");
+            boolean blocked = "1".equals(d.get("blocked"));
+            boolean online = "1".equals(d.get("online"));
+            String status = blocked ? "BLOCKED" : (online ? "ONLINE • ALLOWED" : "OFFLINE");
             String macs = getMacsForDevice(d);
             String extra = macs.contains(",") ? "  [multi-MAC]" : "";
-            rows.add(name + "  (" + status + ")" + extra + "\n" + (ip.isEmpty()?"No IP":ip) + (mac.isEmpty()?"":"  |  " + mac));
+            rows.add(name + "\n" + status + extra + "\nIP: " + (ip.isEmpty()?"-":ip) + "    MAC: " + (mac.isEmpty()?"-":mac));
         }
         if (rows.isEmpty()) rows.add("No devices found.\nGo to Settings, set router IP/user/pass, then tap Refresh.");
         listView.setAdapter(new ArrayAdapter<String>(this, R.layout.item_device, R.id.item_text, rows));
+        updateStats();
         updateWidget();
     }
 
     private void renderTimers() {
         List<String> rows = new ArrayList<String>();
         for (Map<String,String> t : timers) {
-            rows.add(val(t,"action","") + "  -  " + val(t,"status","") + "\n" + val(t,"device_name", val(t,"device_id","")) + "  @ " + val(t,"run_at",""));
+            rows.add(val(t,"action","").toUpperCase(Locale.US) + "  •  " + val(t,"status","") + "\nDevice: " + val(t,"device_name", val(t,"device_id","")) + "\nRun at (UTC): " + val(t,"run_at",""));
         }
         if (rows.isEmpty()) rows.add("No timers.\nTap a device to schedule a block/unblock timer.");
+        listView.setAdapter(new ArrayAdapter<String>(this, R.layout.item_device, R.id.item_text, rows));
+    }
+
+    private void loadLogs() { logs = db.listLogs(120); }
+    private void renderLogs() {
+        List<String> rows = new ArrayList<String>();
+        for (Map<String,String> l : logs) {
+            String at = val(l,"at","");
+            String when = at;
+            try { long ms = Long.parseLong(at); when = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(new Date(ms)); } catch(Exception ignored){}
+            rows.add(val(l,"event","event") + "  •  " + val(l,"level","info") + "\n" + val(l,"message","") + "\n" + when);
+        }
+        if (rows.isEmpty()) rows.add("No activity yet.");
         listView.setAdapter(new ArrayAdapter<String>(this, R.layout.item_device, R.id.item_text, rows));
     }
 
