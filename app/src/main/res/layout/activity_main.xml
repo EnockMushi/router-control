@@ -16,9 +16,9 @@
     </LinearLayout>
 
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:padding="10dp" android:background="#F3F6F5">
-        <Button android:id="@+id/btnDevices" android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1" android:text="Devices" android:textColor="#1A5F52"/>
-        <Button android:id="@+id/btnTimers" android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1" android:text="Timers" android:textColor="#1A5F52"/>
-        <Button android:id="@+id/btnSettings" android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1" android:text="Settings" android:textColor="#1A5F52"/>
+        <Button android:id="@+id/btnDevices" android:layout_width="0dp" android:layout_height="42dp" android:layout_weight="1" android:layout_marginEnd="6dp" android:text="Devices" android:textColor="#145247" android:backgroundTint="#DCEFEB" android:textAllCaps="false" android:textStyle="bold"/>
+        <Button android:id="@+id/btnTimers" android:layout_width="0dp" android:layout_height="42dp" android:layout_weight="1" android:layout_marginEnd="6dp" android:text="Timers" android:textColor="#145247" android:backgroundTint="#DCEFEB" android:textAllCaps="false" android:textStyle="bold"/>
+        <Button android:id="@+id/btnSettings" android:layout_width="0dp" android:layout_height="42dp" android:layout_weight="1" android:text="Settings" android:textColor="#145247" android:backgroundTint="#DCEFEB" android:textAllCaps="false" android:textStyle="bold"/>
     </LinearLayout>
 
     <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:background="#F3F6F5">
@@ -31,8 +31,8 @@
                 <EditText android:id="@+id/inpUser" android:layout_width="match_parent" android:layout_height="wrap_content" android:hint="admin" android:textColor="#152225" android:textColorHint="#7A8A8D" android:backgroundTint="#1A7A66" android:inputType="text"/>
                 <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Password" android:textStyle="bold" android:textColor="#1E2D2F" android:paddingTop="8dp"/>
                 <EditText android:id="@+id/inpPass" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="#152225" android:textColorHint="#7A8A8D" android:backgroundTint="#1A7A66" android:inputType="textPassword"/>
-                <Button android:id="@+id/btnSaveSettings" android:layout_width="match_parent" android:layout_height="44dp" android:text="Save settings" android:layout_marginTop="12dp" android:textColor="#FFFFFF" android:backgroundTint="#1A7A66"/>
-                <Button android:id="@+id/btnRefresh" android:layout_width="match_parent" android:layout_height="44dp" android:text="Refresh devices from router" android:layout_marginTop="8dp" android:textColor="#1A5F52"/>
+                <Button android:id="@+id/btnSaveSettings" android:layout_width="match_parent" android:layout_height="46dp" android:text="Save settings" android:layout_marginTop="12dp" android:textColor="#FFFFFF" android:backgroundTint="#1A7A66" android:textAllCaps="false" android:textStyle="bold"/>
+                <Button android:id="@+id/btnRefresh" android:layout_width="match_parent" android:layout_height="46dp" android:text="Refresh devices from router" android:layout_marginTop="8dp" android:textColor="#145247" android:backgroundTint="#DCEFEB" android:textAllCaps="false" android:textStyle="bold"/>
                 <TextView android:id="@+id/settingsStatus" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="" android:paddingTop="10dp" android:textColor="#5F7075"/>
             </LinearLayout>
         </ScrollView>

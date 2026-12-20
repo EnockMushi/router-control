@@ -111,9 +111,19 @@ public class MainActivity extends Activity {
         currentTab = tab;
         settingsView.setVisibility("settings".equals(tab) ? View.VISIBLE : View.GONE);
         listView.setVisibility("settings".equals(tab) ? View.GONE : View.VISIBLE);
+        styleTab(R.id.btnDevices, "devices".equals(tab));
+        styleTab(R.id.btnTimers, "timers".equals(tab));
+        styleTab(R.id.btnSettings, "settings".equals(tab));
         if ("devices".equals(tab)) { loadDevicesFromDb(); renderDevices(); subtitle.setText("Connected devices on your network"); }
         else if ("timers".equals(tab)) { loadTimers(); renderTimers(); subtitle.setText("Scheduled block / unblock timers"); }
         else { subtitle.setText("Router connection & app settings"); }
+    }
+
+    private void styleTab(int id, boolean active) {
+        Button b = findViewById(id);
+        if (b == null) return;
+        b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(active ? 0xFF1A7A66 : 0xFFDCEFEB));
+        b.setTextColor(active ? 0xFFFFFFFF : 0xFF145247);
     }
 
     private void loadSettingsIntoForm() {
